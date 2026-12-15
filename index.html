@@ -49,6 +49,15 @@
   .legend i { display:inline-block; width:12px; height:12px; border-radius:3px; margin-right:6px; vertical-align:-1px; }
   .lane { height:10px; border-radius:99px; background:#1C2A44; border:1px solid #2B3B58; overflow:hidden; }
   .lane i { display:block; height:100%; background:linear-gradient(90deg,#19786E,var(--mint)); }
+  .hero h2 { font-size:clamp(26px,3.6vw,38px); font-weight:900; margin:0; }
+  .hero .kpis { margin:0; }
+  .hero .kpi { background:#1C2A44; border-color:#2B3B58; color:#F4F7FC; }
+  .hero .kpi small, .hero .kpi em { color:#ACBBD0; }
+  .hero .kpi.live b { color:var(--mint); }
+  .ccard { display:flex; flex-direction:column; gap:10px; }
+  .ccard.on { border-color:var(--mint); box-shadow:0 0 0 2px var(--mint) inset; }
+  .ccard h3 { margin:0; font-size:17px; }
+  .ccard .next { background:var(--bg); border-radius:10px; padding:10px 12px; font-size:14px; }
 
   main.wrap { padding-block:28px 64px; }
   h2 { font-size:clamp(22px,2.6vw,28px); line-height:1.2; margin:0 0 6px; }
@@ -180,7 +189,7 @@ function seed() {
 // 저장소를 못 쓰는 환경(미리보기 등)에서는 메모리에만 둔다
 const store = (() => { try { localStorage.setItem(KEY + "-t", "1"); return localStorage; } catch { const m = {}; return { getItem: k => m[k] ?? null, setItem: (k, v) => m[k] = v, removeItem: k => delete m[k] }; } })();
 let S = JSON.parse(store.getItem(KEY) || "null") || seed();
-let page = "홈", classId = null, tab = "커리큘럼", loginErr = "";
+let page = "홈", classId = null, tab = "커리큘럼", loginErr = "", loginView = false, filter = "전체";
 let live = { state: "idle", part: 1, sec: 0, timer: null };  // 녹화 상태는 새로고침하면 사라짐
 
 function save() { store.setItem(KEY, JSON.stringify(S)); }
@@ -233,7 +242,8 @@ function headerHtml() {
   const right = u
     ? `<span class="pill ${u.role === "student" ? "p-stu" : "p-staff"}">${ROLE_NAME[u.role]}</span><span>${esc(u.name)}</span>
        <span class="pill p-demo">가짜 데이터</span><button class="ghost" onclick="resetAll()">초기화</button><button class="ghost" onclick="logout()">로그아웃</button>`
-    : `<span class="pill p-demo">가짜 데이터</span><button class="ghost" onclick="resetAll()">초기화</button>`;
+    : `<span class="pill p-demo">가짜 데이터</span><button class="ghost" onclick="resetAll()">초기화</button>
+       ${loginView ? `<button class="ghost" onclick="loginView=false;render()">수업 현황</button>` : `<button class="btn sm pri" onclick="loginView=true;render()">로그인</button>`}`;
   let tabs = "";
   if (u) {
     const pages = Object.keys(PAGES[u.role]).filter(p => !(u.role === "branch" && p === "반"));
@@ -259,6 +269,35 @@ function stageHtml(c) {
     <div class="strip">${tiles}</div><div class="legend">${legend}</div></div></section>`;
 }
 
+// ---------- 랜딩 (로그인 전 공개 수업 현황) ----------
+// 공개 화면이라 학생 이름, 출결, 질문 내용은 보여 주지 않는다
+const isLive = c => nextSession(c)?.status === "수업 중";
+const isToday = c => nextSession(c)?.date === today();
+function landingHero() {
+  const liveN = S.classes.filter(isLive).length, todayN = S.classes.filter(isToday).length;
+  return `<section class="stage hero"><div class="wrap stagein">
+    <div><h2>지금 수업 현황</h2><span class="meta">시범 지점에서 운영 중인 반과 수업 진행 상황입니다. 수업 입장, 녹화본, 과제는 로그인 뒤에 볼 수 있습니다.</span></div>
+    <div class="kpis">${kpi("운영 반", S.classes.length, "개")}
+      <div class="kpi live"><small>지금 수업 중</small><b class="num">${liveN}</b><em>개 반</em></div>
+      ${kpi("오늘 수업", todayN, "개 반")}${kpi("수강생", S.classes.reduce((n, c) => n + c.students.length, 0), "명")}</div></div></section>`;
+}
+function landingPage() {
+  const pick = { 전체: () => true, "수업 중": isLive, 오늘: isToday }[filter];
+  const list = S.classes.filter(pick);
+  return `<div class="row sp" style="margin-bottom:16px"><h2 style="margin:0">수업 목록</h2>
+    <div class="seg">${["전체", "수업 중", "오늘"].map(f => `<button class="${f === filter ? "on" : ""}" aria-pressed="${f === filter}" onclick="filter='${f}';render()">${f}</button>`).join("")}</div></div>
+  ${list.length ? `<div class="grid">${list.map(c => {
+    const n = nextSession(c), d = doneCount(c), live = isLive(c);
+    const status = !n ? tag("종강", "") : live ? `<span class="tag t-red"><span class="rec-dot"></span>수업 중</span>` : isToday(c) ? tag("오늘 수업", "amb") : tag("진행 중", "ok");
+    return `<div class="card ccard ${live ? "on" : ""}">
+      <div class="row sp">${status}<span class="meta">수강생 ${c.students.length}명</span></div>
+      <div><h3>${esc(c.name)}</h3><span class="meta">강사 ${esc(c.teacher)} · ${esc(c.days)}</span></div>
+      <div><div class="row sp meta"><span>진도</span><span class="num">${d} / ${c.total}회차</span></div>${bar(d / c.total * 100)}</div>
+      <div class="next">${!n ? "모든 회차가 끝났습니다." : `<b>${live ? "지금" : n.date}</b> · ${n.no}회차 ${esc(n.topic)}`}</div>
+    </div>`;
+  }).join("")}</div>` : empty(`${filter} 조건에 맞는 반이 없습니다`)}`;
+}
+
 // ---------- 로그인 ----------
 function loginPage() {
   return `<div class="login">
@@ -281,7 +320,7 @@ function login(e) {
   const id = document.getElementById("lid").value.trim(), pw = document.getElementById("lpw").value;
   const a = S.accounts.find(a => a.id === id);
   if (!a || !pw) { loginErr = !a ? "없는 아이디입니다." : "비밀번호를 입력하세요."; render(); return; }
-  S.user = a.id; loginErr = ""; page = "홈"; classId = myClasses()[0]?.id || null; commit();
+  S.user = a.id; loginErr = ""; loginView = false; page = "홈"; classId = myClasses()[0]?.id || null; commit();
 }
 function logout() { clearInterval(live.timer); S.user = null; commit(); }
 
@@ -495,7 +534,11 @@ function render() {
   if (u && !PAGES[u.role][page]) page = "홈";
   hdr.className = u ? "in" : "";
   hdr.innerHTML = headerHtml();
-  if (!u) { document.getElementById("stage").innerHTML = ""; document.getElementById("app").innerHTML = loginPage(); return; }
+  if (!u) {
+    document.getElementById("stage").innerHTML = loginView ? "" : landingHero();
+    document.getElementById("app").innerHTML = loginView ? loginPage() : landingPage();
+    return;
+  }
   const html = PAGES[u.role][page]();  // classPage가 classId를 정하므로 띠보다 먼저 그린다
   const c = cls(classId);
   const showStage = c && (page === "반" || (page === "홈" && ["student", "teacher"].includes(u.role) && myClasses()[0] === c));
