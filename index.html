@@ -97,10 +97,13 @@
   th, td { padding:10px 8px; border-bottom:1px solid var(--line); text-align:left; vertical-align:middle; }
   th { font-size:13px; color:var(--sub); font-weight:500; white-space:nowrap; }
   .scroll { overflow-x:auto; }
-  .hbtn { display:inline-grid; line-height:1.2; text-align:center; padding:3px 7px; border:1px solid var(--line); border-radius:7px; background:var(--bg); font-weight:700; color:var(--ink); cursor:pointer; }
-  .hbtn small { font-weight:400; font-size:11px; color:var(--sub); }
-  .hbtn.static { border-color:transparent; background:none; cursor:default; }
-  .hbtn.pend { outline:2px dashed var(--yel); outline-offset:1px; }
+  .hcol { display:inline-grid; line-height:1.2; text-align:center; padding:3px 7px; border-radius:7px; font-weight:700; color:var(--ink); }
+  .hcol small { font-weight:400; font-size:11px; color:var(--sub); }
+  .hcol.pend { outline:2px dashed var(--yel); outline-offset:1px; }
+  table.att [data-col] { cursor:pointer; transition:background .12s; }
+  table.att .hov { background:var(--okbg); }
+  table.att th.hov { border-radius:10px 10px 0 0; }
+  @media (prefers-reduced-motion:reduce) { table.att [data-col] { transition:none; } }
   .mbox.wide { width:min(560px,100%); max-height:90vh; overflow:auto; }
   .mk.pend { outline:2px dashed var(--yel); outline-offset:2px; }
   .mk { width:32px; height:32px; border-radius:7px; border:1px solid var(--line); background:var(--bg); font-weight:700; font-size:13px; display:inline-grid; place-items:center; }
@@ -464,11 +467,11 @@ function classPage() {
     녹화본: done.length ? `<div class="vgrid">${done.slice().reverse().map(s => `<div class="vcard">
         <a class="thumb" onclick="${s.rec === "게시됨" ? `toast('${s.no}회차 녹화본 재생 (가짜)')` : ""}"><span class="tn num">${s.no}</span>${s.rec === "게시됨" ? `<span class="play">▶</span>` : ""}<span class="tt">${esc(s.topic)}</span></a>
         <div class="vb"><span class="meta">${s.date}</span>${s.rec === "게시됨" ? tag("다시보기", "ok") : tag(s.rec, "red")}</div></div>`).join("")}</div>` : empty("녹화본이 없습니다"),
-    출결: `<div class="scroll"><table><tr><th>학생</th><th>수강</th>${done.slice(-8).map(s => `<th class="num">${attHead(c, s, canReq)}</th>`).join("")}<th>연속 결석</th></tr>
+    출결: `<div class="scroll"><table class="att" onmouseover="colHover(event,true)" onmouseout="colHover(event,false)"><tr><th>학생</th><th>수강</th>${done.slice(-8).map(s => `<th class="num" ${colAttr(c, s, canReq, true)}>${attHead(c, s)}</th>`).join("")}<th>연속 결석</th></tr>
       ${c.students.map(st => `<tr><td>${esc(st)}</td><td>${tag(accountOf(st)?.where || "")}</td>
-        ${done.slice(-8).map(s => `<td>${attCell(c, s, st)}</td>`).join("")}
+        ${done.slice(-8).map(s => `<td ${colAttr(c, s, canReq, false)}>${attCell(c, s, st)}</td>`).join("")}
         <td>${absentRun(c, st) ? tag(absentRun(c, st) + "회", "red") : ""}</td></tr>`).join("")}</table></div>
-      <p class="meta">O 출석 · L 지각 · R 공결 · X 결석${canReq ? " · 회차 번호를 누르면 그 수업의 출결 수정 요청을 지점 관리자에게 보냅니다 · 점선은 승인 대기" : ""}</p>
+      <p class="meta">O 출석 · L 지각 · R 공결 · X 결석${canReq ? " · 회차 열을 누르면 그 수업의 출결 수정 요청을 지점 관리자에게 보냅니다 · 점선은 승인 대기" : ""}</p>
       ${canReq ? requestList(S.requests.filter(r => r.classId === c.id && r.by === u.name), false) : ""}`,
   };
   return `<div class="card">${body[page]}</div>`;
@@ -482,11 +485,19 @@ function answer(i) { const t = prompt("답변 내용"); if (t) { cls(classId).qu
 // ---------- 출결 수정 요청: 강사가 회차(수업 날짜)별로 한 번에 보내고 지점 관리자가 승인·반려 ----------
 // 요청 하나 = 한 회차의 여러 학생 변경 { classId, no, changes: [{ student, from, to }], reason, by, status, date }
 const pendingReq = (cid, no) => S.requests.find(r => r.classId === cid && r.no === no && r.status === "대기");
-function attHead(c, s, canReq) {
-  const p = pendingReq(c.id, s.no), inner = `${s.no}<small>${s.date}</small>`;
-  return canReq
-    ? `<button class="hbtn ${p ? "pend" : ""}" title="${s.no}회차 ${s.date} 출결 수정 요청${p ? " (승인 대기 중)" : ""}" onclick="openAttReq('${c.id}',${s.no})">${inner}</button>`
-    : `<span class="hbtn static ${p ? "pend" : ""}">${inner}</span>`;
+function attHead(c, s) {
+  return `<span class="hcol ${pendingReq(c.id, s.no) ? "pend" : ""}">${s.no}<small>${s.date}</small></span>`;
+}
+// 담당 강사에게만 회차 열 전체를 누를 수 있게 한다 (머리 칸은 키보드로도 연다)
+function colAttr(c, s, canReq, head) {
+  if (!canReq) return "";
+  const open = `openAttReq('${c.id}',${s.no})`;
+  return `data-col="${s.no}" title="${s.no}회차 ${s.date} 출결 수정 요청${pendingReq(c.id, s.no) ? " (승인 대기 중)" : ""}" onclick="${open}"`
+    + (head ? ` tabindex="0" role="button" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();${open}}"` : "");
+}
+function colHover(e, on) {
+  const cell = e.target.closest("[data-col]");
+  if (cell) cell.closest("table").querySelectorAll(`[data-col="${cell.dataset.col}"]`).forEach(x => x.classList.toggle("hov", on));
 }
 function attCell(c, s, st) {
   const v = s.att[st], m = v ? ATT_MARK[v] : "-", ch = pendingReq(c.id, s.no)?.changes.find(x => x.student === st);
