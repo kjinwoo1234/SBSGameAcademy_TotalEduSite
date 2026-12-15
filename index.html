@@ -373,10 +373,11 @@ function submitAsg(cid, i) { const a = cls(cid).assignments[i]; if (!a.submitted
 // ---------- 강사: 수업 진행 ----------
 function teacherHome() {
   const cs = myClasses();
-  if (!cs.length) return `<h2>오늘 수업</h2>${empty("담당 반이 없습니다.")}`;
+  const head = `<div class="row sp"><h2 style="margin:0">오늘 수업</h2><button class="btn pri" onclick="openCreateClass()">수업 개설</button></div>`;
+  if (!cs.length) return head + `<p class="lead">담당 반이 없습니다. [수업 개설]로 내 수업을 만들 수 있습니다.</p>`;
   const unanswered = cs.reduce((n, c) => n + c.questions.filter(q => !q.answer).length, 0);
   const missingRec = cs.reduce((n, c) => n + c.sessions.filter(s => s.rec === "녹화 없음").length, 0);
-  return `<h2>오늘 수업</h2><p class="lead">수업 시작을 누르면 녹화가 시작되고 출석 체크가 열립니다.</p>
+  return `${head}<p class="lead">수업 시작을 누르면 녹화가 시작되고 출석 체크가 열립니다.</p>
   <div class="kpis">${kpi("담당 반", cs.length, "개")}${kpi("미답변 질문", unanswered, "건", unanswered > 0)}${kpi("녹화 누락", missingRec, "회차", missingRec > 0)}</div>` + cs.map(c => {
     const n = nextSession(c);
     if (!n) return `<div class="card"><h3>${esc(c.name)}</h3>${empty("모든 회차가 끝났습니다.")}</div>`;
@@ -564,7 +565,7 @@ function mentorHome() {
 // ---------- 지점 관리자: 반 관리, 학생 등록 ----------
 function branchClasses() {
   const teachers = S.accounts.filter(a => a.role === "teacher"), students = S.accounts.filter(a => a.role === "student");
-  return `<h2>반 관리</h2><p class="lead">시범 지점의 반과 수강생을 관리합니다.</p>
+  return `<div class="row sp"><h2 style="margin:0">반 관리</h2><button class="btn pri" onclick="openCreateClass()">수업 개설</button></div><p class="lead">시범 지점의 반과 수강생을 관리합니다.</p>
   <div class="kpis">${kpi("운영 반", S.classes.length, "개")}${kpi("학생", students.length, "명")}${kpi("강사", teachers.length, "명")}
     ${kpi("출결 수정 요청", S.requests.filter(r => r.status === "대기").length, "건 대기", S.requests.some(r => r.status === "대기"))}</div>
   <div class="card" style="margin-bottom:16px">${requestList(S.requests.filter(r => r.status === "대기"), true)}</div>
@@ -572,21 +573,30 @@ function branchClasses() {
     ${S.classes.map(c => `<tr><td><a onclick="openClass('${c.id}')"><b>${esc(c.name)}</b></a></td><td>${esc(c.teacher)}</td><td class="num">${c.students.length}</td><td class="num">${pct(attRate(c))}</td>
       <td>${bar(doneCount(c) / c.total * 100)}<span class="meta num">${doneCount(c)}/${c.total}</span></td>
       <td><div class="row"><select id="en-${c.id}" style="min-height:34px;padding:2px 8px;font-size:14px"><option value="">학생 선택</option>${students.filter(s => !c.students.includes(s.name)).map(s => `<option>${esc(s.name)}</option>`).join("")}</select>
-        <button class="btn sm" onclick="enroll('${c.id}')">추가</button></div></td></tr>`).join("")}</table></div></div>
-  <div class="card"><h3>반 만들기</h3>
-    <form class="row" onsubmit="createClass(event)">
-      <input id="cn" placeholder="과정명 (예: 언리얼 4기)" required>
-      <select id="ct">${teachers.map(t => `<option>${esc(t.name)}</option>`).join("")}</select>
-      <input id="cd" placeholder="요일·시간 (예: 월·수 19:00–22:00)" required>
-      <input id="cc" type="number" min="1" max="200" value="40" style="flex:0 0 90px" aria-label="회차 수"><span class="meta">회차</span>
-      <button class="btn pri">만들기</button>
+        <button class="btn sm" onclick="enroll('${c.id}')">추가</button></div></td></tr>`).join("")}</table></div></div>`;
+}
+// 수업 개설: 지점 관리자는 강사를 고르고, 강사는 자기 이름으로만 연다
+function openCreateClass() {
+  const u = me(), isTeacher = u.role === "teacher";
+  const teachers = S.accounts.filter(a => a.role === "teacher");
+  document.getElementById("modal").innerHTML = `<div class="modal on" onclick="if(event.target===this)closeModal()">
+    <form class="mbox" role="dialog" aria-modal="true" aria-labelledby="mt" onsubmit="createClass(event)">
+      <h3 id="mt">수업 개설</h3>
+      <label>과정명<input id="cn" placeholder="예: 언리얼 클라이언트 4기" required></label>
+      <label>강사${isTeacher ? `<input value="${esc(u.name)}" disabled>` : `<select id="ct">${teachers.map(t => `<option>${esc(t.name)}</option>`).join("")}</select>`}</label>
+      <label>요일·시간<input id="cd" placeholder="예: 월·수 19:00–22:00" required></label>
+      <div class="row"><label style="flex:1">시작일<input id="cs" type="date" value="${new Date().toISOString().slice(0, 10)}" required></label>
+        <label style="flex:1">회차 수<input id="cc" type="number" min="1" max="200" value="40" required></label></div>
+      <div class="row" style="justify-content:flex-end"><button type="button" class="btn" onclick="closeModal()">취소</button><button class="btn pri">개설</button></div>
     </form></div>`;
+  document.getElementById("cn").focus();
 }
 function createClass(e) {
   e.preventDefault();
-  const v = id => document.getElementById(id).value.trim();
-  S.classes.push(makeClass({ name: v("cn"), teacher: v("ct"), days: v("cd"), total: +v("cc") }));
-  commit(); toast("반을 만들었습니다");
+  const u = me(), v = id => document.getElementById(id).value.trim();
+  const c = makeClass({ name: v("cn"), teacher: u.role === "teacher" ? u.name : v("ct"), days: v("cd"), total: +v("cc"), start: new Date(v("cs")) });
+  S.classes.push(c);
+  closeModal(); classId = c.id; page = "커리큘럼"; commit(); toast(`${c.name} 수업을 개설했습니다`);
 }
 function enroll(cid) { const name = document.getElementById("en-" + cid).value; if (name) { cls(cid).students.push(name); commit(); toast(`${name} 학생을 추가했습니다`); } }
 
