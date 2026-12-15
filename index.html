@@ -106,6 +106,14 @@
   table.att .hov { background:var(--okbg); }
   table.att th.hov { border-radius:10px 10px 0 0; }
   @media (prefers-reduced-motion:reduce) { table.att [data-col] { transition:none; } }
+  .calbox { border:1px solid var(--line); border-radius:12px; padding:12px; display:grid; gap:10px; }
+  .cal { display:grid; grid-template-columns:repeat(7,1fr); gap:4px; text-align:center; }
+  .cal .cw { font-size:12px; color:var(--sub); padding:2px 0; }
+  .mbox .calbox .row .btn { flex:0 0 auto; }
+  .cday { height:34px; border:1px solid transparent; border-radius:8px; background:var(--bg); font-size:14px; padding:0; }
+  .cday:hover { border-color:var(--mint); }
+  .cday.today { border-color:var(--line); font-weight:700; }
+  .cday.on { background:var(--mint); color:var(--navy); font-weight:700; border-color:var(--mint); }
   .mbox.wide { width:min(560px,100%); max-height:90vh; overflow:auto; }
   .mk.pend { outline:2px dashed var(--yel); outline-offset:2px; }
   .mk { width:32px; height:32px; border-radius:7px; border:1px solid var(--line); background:var(--bg); font-weight:700; font-size:13px; display:inline-grid; place-items:center; }
@@ -160,10 +168,17 @@ const UNREAL_TOPICS = ["개발 환경", "C++ 복습", "언리얼 구조", "액�
 const ATT_MARK = { 출석: "O", 지각: "L", 공결: "R", 결석: "X" };
 
 function fmt(d) { return `${d.getMonth() + 1}/${d.getDate()}`; }
-function makeClass({ name, teacher, days, total, done = 0, students = [], start = new Date() }) {
+const WEEK = ["일", "월", "화", "수", "목", "금", "토"];
+const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+const fromIso = s => { const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d); };
+// 고른 날짜의 요일과 수업 시간으로 "월·수 19:00–22:00" 같은 표시를 만든다
+const daysLabel = (dates, time) => [...new Set(dates.map(s => fromIso(s).getDay()))].sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7)).map(w => WEEK[w]).join("·") + (time ? " " + time : "");
+// dates(수업 날짜 목록)를 주면 그 날짜로 회차를 만들고, 없으면 start부터 이틀 간격으로 total개 만든다 (예시 데이터용)
+function makeClass({ name, teacher, days, total, done = 0, students = [], start = new Date(), dates }) {
   const sessions = [];
+  if (dates) total = dates.length;
   for (let i = 0; i < total; i++) {
-    const d = new Date(start); d.setDate(d.getDate() + i * 2);
+    const d = dates ? dates[i] : new Date(start); if (!dates) d.setDate(d.getDate() + i * 2);
     sessions.push({ no: i + 1, date: fmt(d), topic: UNREAL_TOPICS[i % UNREAL_TOPICS.length] + (i >= 10 ? ` ${Math.floor(i / 10) + 1}` : ""),
       status: i < done ? "완료" : "예정", rec: i < done ? "게시됨" : "예정", att: {} });
   }
@@ -200,6 +215,8 @@ function seed() {
       ...names.map((n, i) => ({ id: i ? "student" + (i + 1) : "student", name: n, role: "student", where: i % 2 ? "대면" : "원격" })),
     ],
     classes: [c1, c2],
+    classRequests: [{ name: "유니티 클라이언트 6기", time: "10:00–13:00", teacher: "오강사", status: "대기", date: fmt(new Date()),
+      dates: Array.from({ length: 16 }, (_, i) => { const d = new Date(); d.setDate(d.getDate() + 14 + Math.floor(i / 2) * 7 + (i % 2) * 2); return iso(d); }) }],
     requests: [{ classId: c1.id, no: 23, changes: [{ student: "최학생", from: "결석", to: "공결" }, { student: "한학생", from: "결석", to: "지각" }],
       reason: "최학생 병원 진료 확인서 제출, 한학생은 원격 접속 오류로 늦게 입장", by: "박강사", status: "대기", date: c1.sessions[22].date }],
   };
@@ -209,6 +226,7 @@ function seed() {
 const store = (() => { try { localStorage.setItem(KEY + "-t", "1"); return localStorage; } catch { const m = {}; return { getItem: k => m[k] ?? null, setItem: (k, v) => m[k] = v, removeItem: k => delete m[k] }; } })();
 let S = JSON.parse(store.getItem(KEY) || "null") || seed();
 S.requests ||= [];  // 출결 수정 요청이 생기기 전에 저장된 데이터
+S.classRequests ||= [];  // 수업 개설 요청이 생기기 전에 저장된 데이터
 // 학생 한 명씩 보내던 예전 요청을 회차 단위 형식으로 바꾼다
 S.requests.forEach(r => { if (!r.changes) { r.changes = [{ student: r.student, from: r.from, to: r.to }]; delete r.student; delete r.from; delete r.to; } });
 let page = "홈", classId = null, loginErr = "", loginView = false, filter = "전체";
@@ -287,7 +305,7 @@ function stageHtml(c) {
   return `<section class="stage"><div class="wrap stagein">
     <div class="row sp"><div>${CLASS_TABS.includes(page) && myClasses().length > 1
       ? `<select class="pick" aria-label="반 선택" onchange="classId=this.value;render()">${myClasses().map(o => `<option value="${o.id}" ${o === c ? "selected" : ""}>${esc(o.name)}</option>`).join("")}</select>`
-      : `<h3>${esc(c.name)}</h3>`}<span class="meta">강사 ${esc(c.teacher)} · ${esc(c.days)} · 수강생 ${c.students.length}명</span></div>
+      : `<h3>${esc(c.name)}</h3>`}<span class="meta">강사 ${esc(c.teacher || "미정")} · ${esc(c.days)} · 수강생 ${c.students.length}명</span></div>
       <div class="meta">진도 <b class="num" style="color:#fff;font-size:20px">${d}</b> / ${c.total}회차</div></div>
     <div class="lane"><i style="width:${d / c.total * 100}%"></i></div>
     <div class="strip">${tiles}</div><div class="legend">${legend}</div></div></section>`;
@@ -315,7 +333,7 @@ function landingPage() {
     const status = !n ? tag("종강", "") : live ? `<span class="tag t-red"><span class="rec-dot"></span>수업 중</span>` : isToday(c) ? tag("오늘 수업", "amb") : tag("진행 중", "ok");
     return `<div class="card ccard ${live ? "on" : ""}">
       <div class="row sp">${status}<span class="meta">수강생 ${c.students.length}명</span></div>
-      <div><h3>${esc(c.name)}</h3><span class="meta">강사 ${esc(c.teacher)} · ${esc(c.days)}</span></div>
+      <div><h3>${esc(c.name)}</h3><span class="meta">강사 ${esc(c.teacher || "미정")} · ${esc(c.days)}</span></div>
       <div><div class="row sp meta"><span>진도</span><span class="num">${d} / ${c.total}회차</span></div>${bar(d / c.total * 100)}</div>
       <div class="next">${!n ? "모든 회차가 끝났습니다." : `<b>${live ? "지금" : n.date}</b> · ${n.no}회차 ${esc(n.topic)}`}</div>
     </div>`;
@@ -373,7 +391,7 @@ function submitAsg(cid, i) { const a = cls(cid).assignments[i]; if (!a.submitted
 // ---------- 강사: 수업 진행 ----------
 function teacherHome() {
   const cs = myClasses();
-  const head = `<div class="row sp"><h2 style="margin:0">오늘 수업</h2><button class="btn pri" onclick="openCreateClass()">수업 개설</button></div>`;
+  const head = `<div class="row sp"><h2 style="margin:0">오늘 수업</h2><button class="btn pri" onclick="openCreateClass()">개설 요청</button></div>`;
   if (!cs.length) return head + `<p class="lead">담당 반이 없습니다. [수업 개설]로 내 수업을 만들 수 있습니다.</p>`;
   const unanswered = cs.reduce((n, c) => n + c.questions.filter(q => !q.answer).length, 0);
   const missingRec = cs.reduce((n, c) => n + c.sessions.filter(s => s.rec === "녹화 없음").length, 0);
@@ -569,34 +587,79 @@ function branchClasses() {
   <div class="kpis">${kpi("운영 반", S.classes.length, "개")}${kpi("학생", students.length, "명")}${kpi("강사", teachers.length, "명")}
     ${kpi("출결 수정 요청", S.requests.filter(r => r.status === "대기").length, "건 대기", S.requests.some(r => r.status === "대기"))}</div>
   <div class="card" style="margin-bottom:16px">${requestList(S.requests.filter(r => r.status === "대기"), true)}</div>
+  ${classReqList(S.classRequests.filter(r => r.status === "대기"), true)}
   <div class="card"><div class="scroll"><table><tr><th>반</th><th>강사</th><th>수강생</th><th>출석률</th><th>진도</th><th>학생 추가</th></tr>
-    ${S.classes.map(c => `<tr><td><a onclick="openClass('${c.id}')"><b>${esc(c.name)}</b></a></td><td>${esc(c.teacher)}</td><td class="num">${c.students.length}</td><td class="num">${pct(attRate(c))}</td>
+    ${S.classes.map(c => `<tr><td><a onclick="openClass('${c.id}')"><b>${esc(c.name)}</b></a></td><td><select aria-label="강사 지정" style="min-height:34px;padding:2px 8px;font-size:14px" onchange="setTeacher('${c.id}',this.value)"><option value="">미정</option>${teachers.map(t => `<option ${t.name === c.teacher ? "selected" : ""}>${esc(t.name)}</option>`).join("")}</select></td><td class="num">${c.students.length}</td><td class="num">${pct(attRate(c))}</td>
       <td>${bar(doneCount(c) / c.total * 100)}<span class="meta num">${doneCount(c)}/${c.total}</span></td>
       <td><div class="row"><select id="en-${c.id}" style="min-height:34px;padding:2px 8px;font-size:14px"><option value="">학생 선택</option>${students.filter(s => !c.students.includes(s.name)).map(s => `<option>${esc(s.name)}</option>`).join("")}</select>
         <button class="btn sm" onclick="enroll('${c.id}')">추가</button></div></td></tr>`).join("")}</table></div></div>`;
 }
-// 수업 개설: 지점 관리자는 강사를 고르고, 강사는 자기 이름으로만 연다
+// ---------- 수업 개설: 강사는 개설 요청, 지점 관리자는 바로 개설·요청 승인·강사 지정 ----------
+// 수업 날짜는 달력에서 하루씩 골라 정한다. cal = { y, m, picked: Set<"YYYY-MM-DD"> }
+let cal = null;
+function calHtml() {
+  const first = new Date(cal.y, cal.m, 1), last = new Date(cal.y, cal.m + 1, 0).getDate();
+  const cells = Array(first.getDay()).fill(`<span></span>`);
+  for (let d = 1; d <= last; d++) {
+    const k = iso(new Date(cal.y, cal.m, d)), on = cal.picked.has(k);
+    cells.push(`<button type="button" class="cday ${on ? "on" : ""} ${k === iso(new Date()) ? "today" : ""}" aria-pressed="${on}" aria-label="${cal.m + 1}월 ${d}일" onclick="calToggle('${k}')">${d}</button>`);
+  }
+  return `<div class="row sp"><button type="button" class="btn sm" onclick="calMove(-1)" aria-label="이전 달">‹</button><b>${cal.y}년 ${cal.m + 1}월</b><button type="button" class="btn sm" onclick="calMove(1)" aria-label="다음 달">›</button></div>
+    <div class="cal">${WEEK.map(w => `<span class="cw">${w}</span>`).join("")}${cells.join("")}</div>
+    <div class="meta">고른 수업 날짜 <b class="num" style="color:var(--ink)">${cal.picked.size}</b>회${cal.picked.size ? ` · ${daysLabel([...cal.picked], "")} · ${[...cal.picked].sort()[0].slice(5).replace("-", "/")}부터` : " · 날짜를 눌러 고르고, 다시 누르면 뺍니다"}</div>`;
+}
+const calRender = () => document.getElementById("cal").innerHTML = calHtml();
+function calMove(n) { const d = new Date(cal.y, cal.m + n, 1); cal.y = d.getFullYear(); cal.m = d.getMonth(); calRender(); }
+function calToggle(k) { cal.picked.has(k) ? cal.picked.delete(k) : cal.picked.add(k); calRender(); }
+
 function openCreateClass() {
-  const u = me(), isTeacher = u.role === "teacher";
+  const isTeacher = me().role === "teacher", now = new Date();
+  cal = { y: now.getFullYear(), m: now.getMonth(), picked: new Set() };
   const teachers = S.accounts.filter(a => a.role === "teacher");
   document.getElementById("modal").innerHTML = `<div class="modal on" onclick="if(event.target===this)closeModal()">
-    <form class="mbox" role="dialog" aria-modal="true" aria-labelledby="mt" onsubmit="createClass(event)">
-      <h3 id="mt">수업 개설</h3>
+    <form class="mbox wide" role="dialog" aria-modal="true" aria-labelledby="mt" onsubmit="createClass(event)">
+      <h3 id="mt">${isTeacher ? "수업 개설 요청" : "수업 개설"}</h3>
+      ${isTeacher ? `<p class="meta" style="margin:0">지점 관리자가 승인하면 수업이 열립니다.</p>` : ""}
       <label>과정명<input id="cn" placeholder="예: 언리얼 클라이언트 4기" required></label>
-      <label>강사${isTeacher ? `<input value="${esc(u.name)}" disabled>` : `<select id="ct">${teachers.map(t => `<option>${esc(t.name)}</option>`).join("")}</select>`}</label>
-      <label>요일·시간<input id="cd" placeholder="예: 월·수 19:00–22:00" required></label>
-      <div class="row"><label style="flex:1">시작일<input id="cs" type="date" value="${new Date().toISOString().slice(0, 10)}" required></label>
-        <label style="flex:1">회차 수<input id="cc" type="number" min="1" max="200" value="40" required></label></div>
-      <div class="row" style="justify-content:flex-end"><button type="button" class="btn" onclick="closeModal()">취소</button><button class="btn pri">개설</button></div>
+      <div class="row"><label style="flex:1">수업 시간<input id="cd" placeholder="예: 19:00–22:00" required></label>
+        ${isTeacher ? "" : `<label style="flex:1">강사<select id="ct"><option value="">나중에 지정</option>${teachers.map(t => `<option>${esc(t.name)}</option>`).join("")}</select></label>`}</div>
+      <div><div style="font-size:14px;font-weight:500;margin-bottom:4px">수업 날짜</div><div id="cal" class="calbox">${calHtml()}</div></div>
+      <div class="row" style="justify-content:flex-end"><button type="button" class="btn" onclick="closeModal()">취소</button><button class="btn pri">${isTeacher ? "요청 보내기" : "개설"}</button></div>
     </form></div>`;
   document.getElementById("cn").focus();
 }
 function createClass(e) {
   e.preventDefault();
-  const u = me(), v = id => document.getElementById(id).value.trim();
-  const c = makeClass({ name: v("cn"), teacher: u.role === "teacher" ? u.name : v("ct"), days: v("cd"), total: +v("cc"), start: new Date(v("cs")) });
-  S.classes.push(c);
+  if (!cal.picked.size) { toast("달력에서 수업 날짜를 골라 주세요"); return; }
+  const u = me(), v = id => document.getElementById(id).value.trim(), dates = [...cal.picked].sort();
+  const req = { name: v("cn"), time: v("cd"), dates };
+  if (u.role === "teacher") {
+    S.classRequests.unshift({ ...req, teacher: u.name, status: "대기", date: today() });
+    closeModal(); commit(); toast("지점 관리자에게 개설 요청을 보냈습니다"); return;
+  }
+  const c = openFrom({ ...req, teacher: v("ct") });
   closeModal(); classId = c.id; page = "커리큘럼"; commit(); toast(`${c.name} 수업을 개설했습니다`);
+}
+function openFrom(r) {
+  const c = makeClass({ name: r.name, teacher: r.teacher, days: daysLabel(r.dates, r.time), dates: r.dates.map(fromIso) });
+  S.classes.push(c); return c;
+}
+function decideClassReq(i, ok) {
+  const r = S.classRequests[i];
+  r.status = ok ? "승인" : "반려";
+  if (ok) openFrom(r);
+  commit(); toast(`${r.name} 개설 요청을 ${r.status}했습니다`);
+}
+function setTeacher(cid, name) { cls(cid).teacher = name; commit(); toast(name ? `강사를 ${name}(으)로 지정했습니다` : "강사 지정을 풀었습니다"); }
+function classReqList(list, manage) {
+  const head = manage ? `<h3>수업 개설 요청</h3>` : `<h3>내 개설 요청</h3>`;
+  if (!list.length) return manage ? head + empty("처리할 개설 요청이 없습니다") : "";
+  return `<div class="card" style="margin-bottom:16px">${head}<ul class="list">${list.map(r => `<li style="align-items:flex-start"><div>
+      <b>${esc(r.name)}</b> <span class="meta">${esc(r.teacher)} · ${esc(daysLabel(r.dates, r.time))}</span>
+      <div class="meta">${r.dates.length}회 · ${r.dates[0].slice(5).replace("-", "/")} ~ ${r.dates.at(-1).slice(5).replace("-", "/")} · ${r.date} 요청</div></div>
+    ${manage && r.status === "대기"
+      ? `<div class="row"><button class="btn sm" onclick="decideClassReq(${S.classRequests.indexOf(r)},false)">반려</button><button class="btn sm pri" onclick="decideClassReq(${S.classRequests.indexOf(r)},true)">승인</button></div>`
+      : tag(r.status, r.status === "승인" ? "ok" : r.status === "반려" ? "red" : "amb")}</li>`).join("")}</ul></div>`;
 }
 function enroll(cid) { const name = document.getElementById("en-" + cid).value; if (name) { cls(cid).students.push(name); commit(); toast(`${name} 학생을 추가했습니다`); } }
 
@@ -643,7 +706,7 @@ const CLASS_TABS = ["커리큘럼", "공지", "과제", "질문", "녹화본", "
 const CLASS_PAGES = Object.fromEntries(CLASS_TABS.map(t => [t, classPage]));
 const PAGES = {
   student: { 홈: studentHome, ...CLASS_PAGES },
-  teacher: { 홈: teacherHome, ...CLASS_PAGES },
+  teacher: { 홈: () => teacherHome() + classReqList(S.classRequests.filter(r => r.teacher === me().name), false), ...CLASS_PAGES },
   mentor: { 홈: mentorHome, ...CLASS_PAGES },
   branch: { 홈: branchClasses, 계정: branchAccounts, ...CLASS_PAGES },
   hq: { 홈: hqHome },
