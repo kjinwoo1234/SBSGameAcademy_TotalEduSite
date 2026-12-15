@@ -38,6 +38,7 @@
   .stagein { padding-block:22px 26px; display:grid; gap:14px; }
   .stage .meta { color:#ACBBD0; }
   .stage h3 { margin:0; font-size:18px; }
+  .stage .pick { display:block; background:#1C2A44; color:#F4F7FC; border-color:#2B3B58; font-weight:700; font-size:16px; min-height:38px; margin-bottom:4px; }
   .strip { display:grid; grid-template-columns:repeat(auto-fill,minmax(30px,1fr)); gap:4px; }
   .tile { aspect-ratio:1; border-radius:6px; background:#1C2A44; border:1px solid #2B3B58; display:grid; place-items:center; font-size:12px; color:#ACBBD0; font-weight:700; }
   .tile.done { background:#24405A; color:#F4F7FC; }
@@ -198,7 +199,7 @@ function seed() {
 const store = (() => { try { localStorage.setItem(KEY + "-t", "1"); return localStorage; } catch { const m = {}; return { getItem: k => m[k] ?? null, setItem: (k, v) => m[k] = v, removeItem: k => delete m[k] }; } })();
 let S = JSON.parse(store.getItem(KEY) || "null") || seed();
 S.requests ||= [];  // 출결 수정 요청이 생기기 전에 저장된 데이터
-let page = "홈", classId = null, tab = "커리큘럼", loginErr = "", loginView = false, filter = "전체";
+let page = "홈", classId = null, loginErr = "", loginView = false, filter = "전체";
 let live = { state: "idle", sec: 0, timer: null };  // 녹화 상태는 새로고침하면 사라짐
 
 function save() { store.setItem(KEY, JSON.stringify(S)); }
@@ -241,7 +242,7 @@ function attRate(c) {  // 출결 기록이 없으면 null
   return all ? Math.round(ok / all * 100) : null;
 }
 const pct = r => r == null ? "-" : r + "%";
-function openClass(id) { classId = id; page = "반"; tab = "커리큘럼"; render(); }
+function openClass(id) { classId = id; page = "커리큘럼"; render(); }
 function go(p) { page = p; render(); }
 
 // ---------- 상단 ----------
@@ -255,7 +256,7 @@ function headerHtml() {
        ${loginView ? `<button class="ghost" onclick="loginView=false;render()">수업 현황</button>` : `<button class="btn sm pri" onclick="loginView=true;render()">로그인</button>`}`;
   let tabs = "";
   if (u) {
-    const pages = Object.keys(PAGES[u.role]).filter(p => !(u.role === "branch" && p === "반"));
+    const pages = Object.keys(PAGES[u.role]);
     tabs = `<nav class="tabs">${pages.map(p => `<a class="${p === page ? "on" : ""}" onclick="go('${p}')">${p === "홈" && u.role === "branch" ? "반 관리" : p}</a>`).join("")}</nav>`;
   }
   return `<div class="wrap"><div class="top"><div class="brand"><b>${sub}</b><h1>SBS게임아카데미 수업 사이트</h1></div><div class="who">${right}</div></div>${tabs}</div>`;
@@ -272,7 +273,9 @@ function stageHtml(c) {
     ? `<span><i style="background:var(--mint)"></i>출석·지각</span><span><i style="background:var(--blue)"></i>공결</span><span><i style="background:var(--pink)"></i>결석</span><span><i style="background:var(--yel)"></i>다음 수업</span>`
     : `<span><i style="background:#24405A"></i>완료</span><span><i style="background:var(--yel)"></i>다음 수업</span><span><i style="background:#1C2A44;border:1px solid #2B3B58"></i>예정</span>`;
   return `<section class="stage"><div class="wrap stagein">
-    <div class="row sp"><div><h3>${esc(c.name)}</h3><span class="meta">강사 ${esc(c.teacher)} · ${esc(c.days)} · 수강생 ${c.students.length}명</span></div>
+    <div class="row sp"><div>${CLASS_TABS.includes(page) && myClasses().length > 1
+      ? `<select class="pick" aria-label="반 선택" onchange="classId=this.value;render()">${myClasses().map(o => `<option value="${o.id}" ${o === c ? "selected" : ""}>${esc(o.name)}</option>`).join("")}</select>`
+      : `<h3>${esc(c.name)}</h3>`}<span class="meta">강사 ${esc(c.teacher)} · ${esc(c.days)} · 수강생 ${c.students.length}명</span></div>
       <div class="meta">진도 <b class="num" style="color:#fff;font-size:20px">${d}</b> / ${c.total}회차</div></div>
     <div class="lane"><i style="width:${d / c.total * 100}%"></i></div>
     <div class="strip">${tiles}</div><div class="legend">${legend}</div></div></section>`;
@@ -437,7 +440,6 @@ function classPage() {
   if (!c) return empty("볼 수 있는 반이 없습니다.");
   classId = c.id;
   const u = me(), canTeach = u.role === "teacher" || u.role === "branch", canReq = u.role === "teacher" && c.teacher === u.name;
-  const tabs = ["커리큘럼", "공지", "과제", "질문", "녹화본", "출결"];
   const done = c.sessions.filter(s => s.status === "완료");
   const body = {
     커리큘럼: `<div class="scroll"><table><tr><th>회차</th><th>날짜</th><th>주제</th><th>상태</th></tr>
@@ -462,8 +464,7 @@ function classPage() {
       <p class="meta">O 출석 · L 지각 · R 공결 · X 결석${canReq ? " · 칸을 누르면 지점 관리자에게 수정 요청을 보냅니다 · 점선은 승인 대기" : ""}</p>
       ${canReq ? requestList(S.requests.filter(r => r.classId === c.id && r.by === u.name), false) : ""}`,
   };
-  return `<div class="row" style="margin-bottom:16px">${tabs.map(t => `<button class="btn sm ${t === tab ? "pri" : ""}" onclick="tab='${t}';render()">${t}</button>`).join("")}</div>
-    <div class="card">${body[tab]}</div>`;
+  return `<div class="card">${body[page]}</div>`;
 }
 const today = () => fmt(new Date());
 function addNotice(e) { e.preventDefault(); cls(classId).notices.unshift({ title: document.getElementById("nt").value, date: today() }); commit(); toast("공지를 올렸습니다"); }
@@ -599,11 +600,14 @@ function hqHome() {
 }
 
 // ---------- 화면 전환 ----------
+// 반 화면의 항목도 헤더 탭에 한 줄로 둔다 (하위 탭 없음)
+const CLASS_TABS = ["커리큘럼", "공지", "과제", "질문", "녹화본", "출결"];
+const CLASS_PAGES = Object.fromEntries(CLASS_TABS.map(t => [t, classPage]));
 const PAGES = {
-  student: { 홈: studentHome, 반: classPage },
-  teacher: { 홈: teacherHome, 반: classPage },
-  mentor: { 홈: mentorHome, 반: classPage },
-  branch: { 홈: branchClasses, 계정: branchAccounts, 반: classPage },
+  student: { 홈: studentHome, ...CLASS_PAGES },
+  teacher: { 홈: teacherHome, ...CLASS_PAGES },
+  mentor: { 홈: mentorHome, ...CLASS_PAGES },
+  branch: { 홈: branchClasses, 계정: branchAccounts, ...CLASS_PAGES },
   hq: { 홈: hqHome },
 };
 function render() {
@@ -618,7 +622,7 @@ function render() {
   }
   const html = PAGES[u.role][page]();  // classPage가 classId를 정하므로 띠보다 먼저 그린다
   const c = cls(classId);
-  const showStage = c && (page === "반" || (page === "홈" && ["student", "teacher"].includes(u.role) && myClasses()[0] === c));
+  const showStage = c && (CLASS_TABS.includes(page) || (page === "홈" && ["student", "teacher"].includes(u.role) && myClasses()[0] === c));
   document.getElementById("stage").innerHTML = showStage ? stageHtml(c) : "";
   document.getElementById("app").innerHTML = html;
 }
