@@ -96,6 +96,8 @@
   th, td { padding:10px 8px; border-bottom:1px solid var(--line); text-align:left; vertical-align:middle; }
   th { font-size:13px; color:var(--sub); font-weight:500; white-space:nowrap; }
   .scroll { overflow-x:auto; }
+  button.mk { cursor:pointer; padding:0; }
+  .mk.pend { outline:2px dashed var(--yel); outline-offset:2px; }
   .mk { width:32px; height:32px; border-radius:7px; border:1px solid var(--line); background:var(--bg); font-weight:700; font-size:13px; display:inline-grid; place-items:center; }
   .mk.O, .mk.L { background:var(--mint); color:var(--navy); border-color:var(--mint); }
   .mk.R { background:var(--blue); color:var(--navy); border-color:var(--blue); }
@@ -188,12 +190,14 @@ function seed() {
       ...names.map((n, i) => ({ id: i ? "student" + (i + 1) : "student", name: n, role: "student", where: i % 2 ? "대면" : "원격" })),
     ],
     classes: [c1, c2],
+    requests: [{ classId: c1.id, no: 23, student: "최학생", from: "결석", to: "공결", reason: "병원 진료 확인서를 냈습니다", by: "박강사", status: "대기", date: c1.sessions[22].date }],
   };
 }
 
 // 저장소를 못 쓰는 환경(미리보기 등)에서는 메모리에만 둔다
 const store = (() => { try { localStorage.setItem(KEY + "-t", "1"); return localStorage; } catch { const m = {}; return { getItem: k => m[k] ?? null, setItem: (k, v) => m[k] = v, removeItem: k => delete m[k] }; } })();
 let S = JSON.parse(store.getItem(KEY) || "null") || seed();
+S.requests ||= [];  // 출결 수정 요청이 생기기 전에 저장된 데이터
 let page = "홈", classId = null, tab = "커리큘럼", loginErr = "", loginView = false, filter = "전체";
 let live = { state: "idle", sec: 0, timer: null };  // 녹화 상태는 새로고침하면 사라짐
 
@@ -432,7 +436,7 @@ function classPage() {
   const c = cls(classId) || myClasses()[0];
   if (!c) return empty("볼 수 있는 반이 없습니다.");
   classId = c.id;
-  const u = me(), canTeach = u.role === "teacher" || u.role === "branch";
+  const u = me(), canTeach = u.role === "teacher" || u.role === "branch", canReq = u.role === "teacher" && c.teacher === u.name;
   const tabs = ["커리큘럼", "공지", "과제", "질문", "녹화본", "출결"];
   const done = c.sessions.filter(s => s.status === "완료");
   const body = {
@@ -453,9 +457,10 @@ function classPage() {
         <div class="vb"><span class="meta">${s.date}</span>${s.rec === "게시됨" ? tag("다시보기", "ok") : tag(s.rec, "red")}</div></div>`).join("")}</div>` : empty("녹화본이 없습니다"),
     출결: `<div class="scroll"><table><tr><th>학생</th><th>수강</th>${done.slice(-8).map(s => `<th class="num">${s.no}</th>`).join("")}<th>연속 결석</th></tr>
       ${c.students.map(st => `<tr><td>${esc(st)}</td><td>${tag(accountOf(st)?.where || "")}</td>
-        ${done.slice(-8).map(s => `<td>${s.att[st] ? `<span class="mk ${ATT_MARK[s.att[st]]}" title="${s.att[st]}">${ATT_MARK[s.att[st]]}</span>` : `<span class="meta">-</span>`}</td>`).join("")}
+        ${done.slice(-8).map(s => `<td>${attCell(c, s, st, canReq)}</td>`).join("")}
         <td>${absentRun(c, st) ? tag(absentRun(c, st) + "회", "red") : ""}</td></tr>`).join("")}</table></div>
-      <p class="meta">O 출석 · L 지각 · R 공결 · X 결석</p>`,
+      <p class="meta">O 출석 · L 지각 · R 공결 · X 결석${canReq ? " · 칸을 누르면 지점 관리자에게 수정 요청을 보냅니다 · 점선은 승인 대기" : ""}</p>
+      ${canReq ? requestList(S.requests.filter(r => r.classId === c.id && r.by === u.name), false) : ""}`,
   };
   return `<div class="row" style="margin-bottom:16px">${tabs.map(t => `<button class="btn sm ${t === tab ? "pri" : ""}" onclick="tab='${t}';render()">${t}</button>`).join("")}</div>
     <div class="card">${body[tab]}</div>`;
@@ -465,6 +470,53 @@ function addNotice(e) { e.preventDefault(); cls(classId).notices.unshift({ title
 function addAsg(e) { e.preventDefault(); cls(classId).assignments.push({ title: document.getElementById("at").value, due: document.getElementById("ad").value, submitted: [] }); commit(); toast("과제를 냈습니다"); }
 function ask(e) { e.preventDefault(); cls(classId).questions.unshift({ who: me().name, title: document.getElementById("qt").value, answer: "" }); commit(); toast("질문을 올렸습니다"); }
 function answer(i) { const t = prompt("답변 내용"); if (t) { cls(classId).questions[i].answer = t; commit(); toast("답변했습니다"); } }
+
+// ---------- 출결 수정 요청: 강사가 보내고 지점 관리자가 승인·반려 ----------
+const pendingReq = (cid, no, st) => S.requests.find(r => r.classId === cid && r.no === no && r.student === st && r.status === "대기");
+function attCell(c, s, st, canReq) {
+  const v = s.att[st], m = v ? ATT_MARK[v] : "-", p = pendingReq(c.id, s.no, st);
+  const title = `${s.no}회차 ${v || "기록 없음"}${p ? ` · ${p.to}(으)로 수정 요청 중` : ""}`;
+  return canReq
+    ? `<button class="mk ${v ? m : ""} ${p ? "pend" : ""}" title="${title}" aria-label="${esc(st)} ${title}" onclick="openAttReq('${c.id}',${s.no},'${esc(st)}')">${m}</button>`
+    : v ? `<span class="mk ${m} ${p ? "pend" : ""}" title="${title}">${m}</span>` : `<span class="meta">-</span>`;
+}
+function openAttReq(cid, no, st) {
+  if (pendingReq(cid, no, st)) { toast("이미 승인을 기다리는 요청이 있습니다"); return; }
+  const cur = cls(cid).sessions[no - 1].att[st] || "기록 없음";
+  document.getElementById("modal").innerHTML = `<div class="modal on" onclick="if(event.target===this)closeModal()">
+    <form class="mbox" role="dialog" aria-modal="true" aria-labelledby="mt" onsubmit="sendAttReq(event,'${cid}',${no},'${esc(st)}')">
+      <h3 id="mt">출결 수정 요청</h3>
+      <p class="meta" style="margin:0">${esc(st)} · ${no}회차 · 지금 기록 <b>${cur}</b>. 지점 관리자가 승인하면 바뀝니다.</p>
+      <label>바꿀 상태<select id="rq-to">${["출석", "지각", "공결", "결석"].filter(o => o !== cur).map(o => `<option>${o}</option>`).join("")}</select></label>
+      <label>사유<input id="rq-why" placeholder="예: 지각 처리됐지만 정시에 원격 입장함" required></label>
+      <div class="row" style="justify-content:flex-end"><button type="button" class="btn" onclick="closeModal()">취소</button><button class="btn pri">요청 보내기</button></div>
+    </form></div>`;
+  document.getElementById("rq-why").focus();
+}
+function sendAttReq(e, cid, no, st) {
+  e.preventDefault();
+  const c = cls(cid);
+  S.requests.unshift({ classId: cid, no, student: st, from: c.sessions[no - 1].att[st] || "기록 없음", to: document.getElementById("rq-to").value,
+    reason: document.getElementById("rq-why").value.trim(), by: me().name, status: "대기", date: today() });
+  closeModal(); commit(); toast("지점 관리자에게 수정 요청을 보냈습니다");
+}
+function decideReq(i, ok) {
+  const r = S.requests[i];
+  r.status = ok ? "승인" : "반려";
+  if (ok) cls(r.classId).sessions[r.no - 1].att[r.student] = r.to;
+  commit(); toast(`${r.student} ${r.no}회차 요청을 ${r.status}했습니다`);
+}
+// manage: 지점 관리자 화면이면 승인·반려 버튼을 보여 준다
+function requestList(list, manage) {
+  const head = manage ? `<h3>출결 수정 요청</h3>` : `<h3 style="margin-top:20px">내 수정 요청</h3>`;
+  if (!list.length) return head + empty(manage ? "처리할 요청이 없습니다" : "보낸 요청이 없습니다");
+  return head + `<ul class="list">${list.map(r => `<li style="align-items:flex-start"><div>
+      <b>${esc(r.student)}</b> · ${r.no}회차 ${tag(r.from)} → ${tag(r.to, "ok")}${manage ? ` <span class="meta">${esc(cls(r.classId)?.name || "")}</span>` : ""}
+      <div class="meta">${esc(r.reason)} · ${esc(r.by)} · ${r.date}</div></div>
+    ${manage && r.status === "대기"
+      ? `<div class="row"><button class="btn sm" onclick="decideReq(${S.requests.indexOf(r)},false)">반려</button><button class="btn sm pri" onclick="decideReq(${S.requests.indexOf(r)},true)">승인</button></div>`
+      : tag(r.status, r.status === "승인" ? "ok" : r.status === "반려" ? "red" : "amb")}</li>`).join("")}</ul>`;
+}
 
 // ---------- 멘토 ----------
 function mentorHome() {
@@ -484,7 +536,9 @@ function mentorHome() {
 function branchClasses() {
   const teachers = S.accounts.filter(a => a.role === "teacher"), students = S.accounts.filter(a => a.role === "student");
   return `<h2>반 관리</h2><p class="lead">시범 지점의 반과 수강생을 관리합니다.</p>
-  <div class="kpis">${kpi("운영 반", S.classes.length, "개")}${kpi("학생", students.length, "명")}${kpi("강사", teachers.length, "명")}</div>
+  <div class="kpis">${kpi("운영 반", S.classes.length, "개")}${kpi("학생", students.length, "명")}${kpi("강사", teachers.length, "명")}
+    ${kpi("출결 수정 요청", S.requests.filter(r => r.status === "대기").length, "건 대기", S.requests.some(r => r.status === "대기"))}</div>
+  <div class="card" style="margin-bottom:16px">${requestList(S.requests.filter(r => r.status === "대기"), true)}</div>
   <div class="card"><div class="scroll"><table><tr><th>반</th><th>강사</th><th>수강생</th><th>출석률</th><th>진도</th><th>학생 추가</th></tr>
     ${S.classes.map(c => `<tr><td><a onclick="openClass('${c.id}')"><b>${esc(c.name)}</b></a></td><td>${esc(c.teacher)}</td><td class="num">${c.students.length}</td><td class="num">${pct(attRate(c))}</td>
       <td>${bar(doneCount(c) / c.total * 100)}<span class="meta num">${doneCount(c)}/${c.total}</span></td>
