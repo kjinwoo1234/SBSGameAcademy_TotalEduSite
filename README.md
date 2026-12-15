@@ -5,4 +5,4 @@ SBS게임아카데미 16개 지점이 각자 반을 운영하면서 출결, 과�
 
 ## 프로토타입
 
-[prototype/index.html](prototype/index.html) 을 브라우저로 열면 서버 없이 화면을 볼 수 있습니다. 가짜 계정으로 로그인해 학생 등록, 반 만들기, 수업 시작·출석·종료를 해 볼 수 있고, 데이터는 그 브라우저에만 저장됩니다.
+[index.html](index.html) 을 브라우저로 열거나 [GitHub Pages](https://kjinwoo1234.github.io/SBSGameAcademy_TotalEduSite/) 에 들어가면 서버 없이 화면을 볼 수 있습니다. 가짜 계정으로 로그인해 학생 등록, 반 만들기, 수업 시작·출석·종료를 해 볼 수 있고, 데이터는 그 브라우저에만 저장됩니다.
