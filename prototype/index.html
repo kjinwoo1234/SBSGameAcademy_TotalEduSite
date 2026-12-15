@@ -1,0 +1,395 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>전 지점 수업 사이트 프로토타입</title>
+<style>
+  :root { --bg:#f5f6f8; --card:#fff; --line:#e3e6eb; --text:#1d2430; --sub:#6b7380; --accent:#2f6fed; --warn:#d9480f; --ok:#2b8a3e; --rec:#e03131; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:"Pretendard","Malgun Gothic",system-ui,sans-serif; background:var(--bg); color:var(--text); font-size:15px; }
+  header { display:flex; align-items:center; gap:16px; padding:12px 24px; background:var(--card); border-bottom:1px solid var(--line); position:sticky; top:0; z-index:1; }
+  header h1 { font-size:17px; margin:0; }
+  .spacer { flex:1; }
+  .note { font-size:12px; color:var(--sub); }
+  nav { display:flex; gap:4px; padding:0 24px; background:var(--card); border-bottom:1px solid var(--line); }
+  nav a { padding:10px 14px; color:var(--sub); text-decoration:none; border-bottom:2px solid transparent; cursor:pointer; }
+  nav a.on { color:var(--accent); border-color:var(--accent); font-weight:600; }
+  main { max-width:1100px; margin:24px auto; padding:0 24px; }
+  h2 { font-size:20px; margin:0 0 16px; }
+  h3 { font-size:15px; margin:0 0 12px; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(300px,1fr)); gap:16px; margin-top:16px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:18px; }
+  .card + .card { margin-top:16px; }
+  .big { font-size:22px; font-weight:700; }
+  table { width:100%; border-collapse:collapse; }
+  th, td { text-align:left; padding:8px 6px; border-bottom:1px solid var(--line); vertical-align:middle; }
+  th { color:var(--sub); font-weight:500; font-size:13px; }
+  ul.list { list-style:none; margin:0; padding:0; }
+  ul.list li { padding:9px 0; border-bottom:1px solid var(--line); display:flex; justify-content:space-between; align-items:center; gap:12px; }
+  ul.list li:last-child { border:0; }
+  .tag { display:inline-block; padding:2px 8px; border-radius:99px; font-size:12px; background:#eef1f5; color:var(--sub); white-space:nowrap; }
+  .tag.warn { background:#fff0e6; color:var(--warn); }
+  .tag.ok { background:#e8f5ec; color:var(--ok); }
+  .tag.rec { background:#ffe3e3; color:var(--rec); }
+  button, input, select { font:inherit; }
+  button { padding:7px 14px; border-radius:6px; border:1px solid var(--line); background:var(--card); cursor:pointer; }
+  button.primary { background:var(--accent); border-color:var(--accent); color:#fff; }
+  button.danger { background:var(--rec); border-color:var(--rec); color:#fff; }
+  button.small { padding:3px 10px; font-size:13px; }
+  button:disabled { opacity:.45; cursor:default; }
+  input, select { padding:7px 10px; border:1px solid var(--line); border-radius:6px; background:#fff; }
+  form.row, .row { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+  .tabs { display:flex; gap:6px; margin-bottom:16px; flex-wrap:wrap; }
+  .tabs button.on { background:var(--text); color:#fff; border-color:var(--text); }
+  .bar { height:8px; background:#eef1f5; border-radius:99px; overflow:hidden; min-width:100px; }
+  .bar i { display:block; height:100%; background:var(--accent); }
+  .dot { width:10px; height:10px; border-radius:50%; background:var(--rec); display:inline-block; animation:blink 1s infinite; }
+  @keyframes blink { 50% { opacity:.2; } }
+  .login { max-width:420px; margin:60px auto; }
+  .login input { width:100%; margin-bottom:10px; }
+  .err { color:var(--rec); font-size:13px; }
+  .seg button { padding:3px 8px; font-size:13px; }
+  .seg button.on { background:var(--text); color:#fff; border-color:var(--text); }
+  a { color:var(--accent); cursor:pointer; }
+</style>
+</head>
+<body>
+<header>
+  <h1>SBS게임아카데미 수업 사이트</h1>
+  <span class="note">프로토타입 · 가짜 데이터 (이 브라우저에만 저장)</span>
+  <span class="spacer"></span>
+  <span id="who"></span>
+  <button class="small" onclick="resetAll()">데이터 초기화</button>
+</header>
+<nav id="nav"></nav>
+<main id="app"></main>
+
+<script>
+// ---------- 가짜 데이터 ----------
+const KEY = "edu-proto-v1";
+const ROLE_NAME = { student: "학생", teacher: "강사", mentor: "멘토", branch: "지점 관리자", hq: "본사" };
+const UNREAL_TOPICS = ["개발 환경", "C++ 복습", "언리얼 구조", "액터와 컴포넌트", "입력 처리", "충돌과 트레이스", "UMG 기초", "UMG 바인딩", "애니메이션 블루프린트", "AI 기초"];
+
+function fmt(d) { return `${d.getMonth() + 1}/${d.getDate()}`; }
+function makeClass({ name, teacher, days, total, done = 0, students = [], start = new Date() }) {
+  const sessions = [];
+  for (let i = 0; i < total; i++) {
+    const d = new Date(start); d.setDate(d.getDate() + i * 2);
+    sessions.push({ no: i + 1, date: fmt(d), topic: UNREAL_TOPICS[i % UNREAL_TOPICS.length] + (i >= 10 ? ` ${Math.floor(i / 10) + 1}` : ""),
+      status: i < done ? "완료" : "예정", rec: i < done ? "게시됨" : "예정", parts: i < done ? 2 : 0, att: {} });
+  }
+  return { id: "c" + Math.random().toString(36).slice(2, 8), name, teacher, days, total, students: [...students], sessions, assignments: [], questions: [], notices: [] };
+}
+function seed() {
+  const names = ["김학생", "최학생", "정학생", "한학생", "윤학생"];
+  const start = new Date(); start.setDate(start.getDate() - 46);
+  const c1 = makeClass({ name: "언리얼 클라이언트 프로그래밍 3기", teacher: "박강사", days: "월·수·금 14:00–17:00", total: 60, done: 23, students: names, start });
+  c1.sessions.slice(0, 23).forEach((s, i) => names.forEach(n => {
+    s.att[n] = (n === "최학생" && i >= 20) || (n === "한학생" && i >= 21) ? "결석" : (n === "윤학생" && i === 15) ? "지각" : "출석";
+  }));
+  c1.sessions[22].rec = "녹화 없음"; c1.sessions[22].parts = 0;
+  c1.assignments = [
+    { title: "입력 매핑 정리", due: c1.sessions[19].date, submitted: ["김학생", "한학생", "윤학생"] },
+    { title: "트레이스로 아이템 줍기", due: c1.sessions[21].date, submitted: ["김학생", "한학생", "윤학생"] },
+    { title: "UMG 체력바 만들기", due: c1.sessions[25].date, submitted: [] },
+  ];
+  c1.questions = [
+    { who: "정학생", title: "LineTrace가 자기 자신에 맞습니다", answer: "" },
+    { who: "최학생", title: "Enhanced Input 컨텍스트 우선순위가 헷갈립니다", answer: "" },
+    { who: "김학생", title: "컴포넌트 Attach 순서", answer: "생성자에서 SetupAttachment로 붙이면 됩니다." },
+  ];
+  c1.notices = [{ title: "중간 프로젝트 조 편성 안내", date: c1.sessions[20].date }];
+  const c2 = makeClass({ name: "유니티 클라이언트 5기", teacher: "오강사", days: "화·목 10:00–13:00", total: 40, done: 25, start });
+  return {
+    user: null,
+    accounts: [
+      { id: "hq", name: "본사", role: "hq" },
+      { id: "admin", name: "정관리", role: "branch" },
+      { id: "teacher", name: "박강사", role: "teacher" },
+      { id: "teacher2", name: "오강사", role: "teacher" },
+      { id: "mentor", name: "이멘토", role: "mentor" },
+      ...names.map((n, i) => ({ id: i ? "student" + (i + 1) : "student", name: n, role: "student", where: i % 2 ? "대면" : "원격" })),
+    ],
+    classes: [c1, c2],
+  };
+}
+
+// 저장소를 못 쓰는 환경(미리보기 등)에서는 메모리에만 둔다
+const store = (() => { try { localStorage.setItem(KEY + "-t", "1"); return localStorage; } catch { const m = {}; return { getItem: k => m[k] ?? null, setItem: (k, v) => m[k] = v, removeItem: k => delete m[k] }; } })();
+let S = JSON.parse(store.getItem(KEY) || "null") || seed();
+let page = "홈", classId = null, tab = "커리큘럼", loginErr = "";
+let live = { state: "idle", part: 1, sec: 0, timer: null };  // 녹화 상태는 새로고침하면 사라짐
+
+function save() { store.setItem(KEY, JSON.stringify(S)); }
+function resetAll() { if (confirm("가짜 데이터를 처음 상태로 되돌릴까요?")) { store.removeItem(KEY); S = seed(); page = "홈"; render(); } }
+function commit() { save(); render(); }
+
+// ---------- 공통 ----------
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const tag = (t, kind = "") => `<span class="tag ${kind}">${esc(t)}</span>`;
+const bar = p => `<div class="bar"><i style="width:${p}%"></i></div>`;
+const me = () => S.accounts.find(a => a.id === S.user);
+const cls = id => S.classes.find(c => c.id === id);
+const doneCount = c => c.sessions.filter(s => s.status === "완료").length;
+const nextSession = c => c.sessions.find(s => s.status !== "완료");
+const accountOf = name => S.accounts.find(a => a.name === name);
+function myClasses() {
+  const u = me();
+  if (u.role === "student") return S.classes.filter(c => c.students.includes(u.name));
+  if (u.role === "teacher") return S.classes.filter(c => c.teacher === u.name);
+  return S.classes;
+}
+function absentRun(c, name) {
+  let n = 0;
+  for (const s of c.sessions.filter(s => s.status === "완료").reverse()) { if (s.att[name] === "결석") n++; else break; }
+  return n;
+}
+function missing(c, name) {
+  // 마감이 지났고, 학생이 반에 들어온 뒤(첫 출결 이후) 마감인 과제만 센다
+  const now = c.sessions.indexOf(nextSession(c)), joined = c.sessions.findIndex(s => s.att[name]);
+  if (joined < 0) return 0;
+  return c.assignments.filter(a => { const d = c.sessions.findIndex(s => s.date === a.due); return !a.submitted.includes(name) && d >= joined && (now < 0 || d < now); }).length;
+}
+function attRate(c) {  // 출결 기록이 없으면 null
+  let all = 0, ok = 0;
+  c.sessions.forEach(s => Object.values(s.att).forEach(v => { all++; if (v !== "결석") ok++; }));
+  return all ? Math.round(ok / all * 100) : null;
+}
+function openClass(id) { classId = id; page = "반"; tab = "커리큘럼"; render(); }
+function go(p) { page = p; render(); }
+
+// ---------- 로그인 ----------
+function loginPage() {
+  return `<div class="card login"><h2>로그인</h2>
+    <form onsubmit="login(event)">
+      <input id="lid" placeholder="아이디" autocomplete="off">
+      <input id="lpw" type="password" placeholder="비밀번호 (아무 값이나)">
+      <div class="err">${loginErr}</div>
+      <button class="primary" style="width:100%">로그인</button>
+    </form>
+    <p class="note">가짜 계정 (누르면 아이디가 채워집니다)</p>
+    <div class="row">${S.accounts.filter(a => ["student", "teacher", "mentor", "admin", "hq"].includes(a.id) || a.made)
+      .map(a => `<button class="small" onclick="document.getElementById('lid').value='${a.id}';document.getElementById('lpw').value='1234'">${esc(a.name)} · ${ROLE_NAME[a.role]}</button>`).join("")}</div></div>`;
+}
+function login(e) {
+  e.preventDefault();
+  const id = document.getElementById("lid").value.trim(), pw = document.getElementById("lpw").value;
+  const a = S.accounts.find(a => a.id === id);
+  if (!a || !pw) { loginErr = !a ? "없는 아이디입니다." : "비밀번호를 입력하세요."; render(); return; }
+  S.user = a.id; loginErr = ""; page = "홈"; classId = myClasses()[0]?.id || null; commit();
+}
+function logout() { S.user = null; commit(); }
+
+// ---------- 학생 ----------
+function studentHome() {
+  const u = me(), cs = myClasses();
+  if (!cs.length) return `<h2>안녕하세요, ${esc(u.name)}님</h2><div class="card">아직 등록된 반이 없습니다. 지점에 문의하세요.</div>`;
+  return `<h2>안녕하세요, ${esc(u.name)}님</h2>` + cs.map(c => {
+    const n = nextSession(c), todo = c.assignments.filter(a => !a.submitted.includes(u.name));
+    const att = c.sessions.filter(s => s.att[u.name]), absent = att.filter(s => s.att[u.name] === "결석").length;
+    return `<div class="grid">
+      <div class="card"><h3>다음 수업 · <a onclick="openClass('${c.id}')">${esc(c.name)}</a></h3>
+        ${n ? `<div class="big">${n.date} ${n.status === "수업 중" ? tag("수업 중", "rec") : ""}</div><p>${n.no}회차 ${esc(n.topic)}</p>
+        <button class="primary" ${n.status === "수업 중" ? "" : "disabled"} onclick="alert('디스코드 수업 채널로 이동합니다 (가짜)')">수업 입장 (디스코드)</button>` : "모든 회차가 끝났습니다."}</div>
+      <div class="card"><h3>할 일</h3><ul class="list">
+        ${todo.map(a => `<li>${esc(a.title)}<span>${tag("마감 " + a.due, "warn")} <button class="small" onclick="submitAsg('${c.id}',${c.assignments.indexOf(a)})">제출</button></span></li>`).join("") || "<li>남은 과제가 없습니다</li>"}</ul></div>
+      <div class="card"><h3>내 출결</h3><p>출석 ${att.length - absent} · 결석 ${absent}</p>${att.length ? bar((att.length - absent) / att.length * 100) : ""}</div>
+    </div>`;
+  }).join("");
+}
+function submitAsg(cid, i) { const a = cls(cid).assignments[i]; if (!a.submitted.includes(me().name)) a.submitted.push(me().name); alert("제출했습니다 (가짜 파일)"); commit(); }
+
+// ---------- 강사: 수업 진행 ----------
+function teacherHome() {
+  const cs = myClasses();
+  if (!cs.length) return `<h2>오늘 수업</h2><div class="card">담당 반이 없습니다.</div>`;
+  return `<h2>오늘 수업</h2>` + cs.map(c => {
+    const n = nextSession(c);
+    if (!n) return `<div class="card"><h3>${esc(c.name)}</h3>모든 회차가 끝났습니다.</div>`;
+    const running = n.status === "수업 중";
+    const unanswered = c.questions.filter(q => !q.answer).length;
+    return `<div class="card"><h3><a onclick="openClass('${c.id}')">${esc(c.name)}</a> · ${n.no}회차 ${esc(n.topic)} · ${n.date}</h3>
+      <p id="live-${c.id}">${liveText(n)}</p>
+      <div class="row">
+        <button class="primary" onclick="startClass('${c.id}')" ${running && live.state === "rec" ? "disabled" : ""}>${running ? "수업 재개" : "수업 시작"}</button>
+        <button onclick="breakClass()" ${!running || live.state !== "rec" ? "disabled" : ""}>쉬는 시간</button>
+        <button class="danger" onclick="endClass('${c.id}')" ${running ? "" : "disabled"}>수업 종료</button>
+        <span class="note">미답변 질문 ${unanswered}건 · 진도 ${doneCount(c)}/${c.total}</span>
+      </div>
+      ${running ? attendanceForm(c, n) : `<p class="note">수업 시작을 누르면 화면·강사 목소리·원격 학생 목소리 녹화가 시작되고 출석 체크가 열립니다.</p>`}
+    </div>`;
+  }).join("");
+}
+function liveText(n) {
+  if (n.status !== "수업 중") return "녹화 전";
+  if (live.state === "break") return `쉬는 시간 · 녹화 멈춤 (${live.part - 1}부 저장됨)`;
+  const mm = String(Math.floor(live.sec / 60)).padStart(2, "0"), ss = String(live.sec % 60).padStart(2, "0");
+  return `<span class="dot"></span> ${live.part}부 녹화 중 ${mm}:${ss}`;
+}
+function attendanceForm(c, n) {
+  const opts = ["출석", "지각", "결석", "공결"];
+  return `<h3 style="margin-top:16px">출석 체크 <button class="small" onclick="allPresent('${c.id}')">전원 출석</button></h3>
+    <table><tr><th>학생</th><th>수강</th><th>상태</th></tr>
+    ${c.students.map(name => `<tr><td>${esc(name)}</td><td>${esc(accountOf(name)?.where || "")}</td><td class="seg">
+      ${opts.map(o => `<button class="${(n.att[name] || "결석") === o ? "on" : ""}" onclick="mark('${c.id}','${esc(name)}','${o}')">${o}</button>`).join(" ")}</td></tr>`).join("")
+      || `<tr><td colspan="3" class="note">수강생이 없습니다.</td></tr>`}</table>`;
+}
+function startClass(cid) {
+  const n = nextSession(cls(cid));
+  if (n.status !== "수업 중") { n.status = "수업 중"; n.rec = "녹화 중"; live = { state: "idle", part: 1, sec: 0, timer: null }; }
+  live.state = "rec"; clearInterval(live.timer);
+  live.timer = setInterval(() => { live.sec++; const el = document.getElementById("live-" + cid); if (el) el.innerHTML = liveText(n); }, 1000);
+  commit();
+}
+function breakClass() { clearInterval(live.timer); live.state = "break"; live.part++; live.sec = 0; render(); }
+function endClass(cid) {
+  const c = cls(cid), n = nextSession(c);
+  clearInterval(live.timer);
+  c.students.forEach(name => { if (!n.att[name]) n.att[name] = "결석"; });
+  n.status = "완료"; n.rec = "게시됨"; n.parts = live.state === "break" ? live.part - 1 : live.part;
+  live = { state: "idle", part: 1, sec: 0, timer: null };
+  alert(`${n.no}회차 수업을 마쳤습니다. 녹화본 ${n.parts}개가 게시됐습니다 (가짜).`);
+  commit();
+}
+function mark(cid, name, v) { nextSession(cls(cid)).att[name] = v; commit(); }
+function allPresent(cid) { const c = cls(cid), n = nextSession(c); c.students.forEach(s => n.att[s] = "출석"); commit(); }
+
+// ---------- 반 페이지 ----------
+function classPage() {
+  const c = cls(classId) || myClasses()[0];
+  if (!c) return `<div class="card">볼 수 있는 반이 없습니다.</div>`;
+  classId = c.id;
+  const u = me(), canTeach = u.role === "teacher" || u.role === "branch";
+  const tabs = ["커리큘럼", "공지", "과제", "질문", "녹화본", "출결"];
+  const done = c.sessions.filter(s => s.status === "완료");
+  const body = {
+    커리큘럼: `<p>진도 ${doneCount(c)}/${c.total}회차</p>${bar(doneCount(c) / c.total * 100)}
+      <table style="margin-top:12px"><tr><th>회차</th><th>날짜</th><th>주제</th><th>상태</th></tr>
+      ${c.sessions.map(s => `<tr><td>${s.no}</td><td>${s.date}</td><td>${esc(s.topic)}</td><td>${tag(s.status, s.status === "완료" ? "ok" : s.status === "수업 중" ? "rec" : "")}</td></tr>`).join("")}</table>`,
+    공지: `${canTeach ? `<form class="row" onsubmit="addNotice(event)"><input id="nt" placeholder="공지 제목" style="flex:1" required><button class="primary">공지 올리기</button></form>` : ""}
+      <ul class="list">${c.notices.map(n => `<li>${esc(n.title)}<span class="note">${n.date}</span></li>`).join("") || "<li>공지가 없습니다</li>"}</ul>`,
+    과제: `${canTeach ? `<form class="row" onsubmit="addAsg(event)"><input id="at" placeholder="과제 제목" style="flex:1" required>
+        <select id="ad">${c.sessions.filter(s => s.status !== "완료").slice(0, 10).map(s => `<option>${s.date}</option>`).join("")}</select><button class="primary">과제 내기</button></form>` : ""}
+      <ul class="list">${c.assignments.map((a, i) => `<li>${esc(a.title)} <span class="note">마감 ${a.due}</span><span>${u.role === "student"
+        ? (a.submitted.includes(u.name) ? tag("제출함", "ok") : `<button class="small" onclick="submitAsg('${c.id}',${i})">제출</button>`)
+        : `${a.submitted.length}/${c.students.length} 제출`}</span></li>`).join("") || "<li>과제가 없습니다</li>"}</ul>`,
+    질문: `${u.role === "student" ? `<form class="row" onsubmit="ask(event)"><input id="qt" placeholder="질문 내용" style="flex:1" required><button class="primary">질문하기</button></form>` : ""}
+      <ul class="list">${c.questions.map((q, i) => `<li><span>${esc(q.title)} <span class="note">${esc(q.who)}</span>${q.answer ? `<br><span class="note">↳ ${esc(q.answer)}</span>` : ""}</span>
+        <span>${q.answer ? tag("답변 완료", "ok") : canTeach || u.role === "mentor" ? `<button class="small" onclick="answer(${i})">답변</button>` : tag("미답변", "warn")}</span></li>`).join("") || "<li>질문이 없습니다</li>"}</ul>`,
+    녹화본: `<ul class="list">${done.slice().reverse().map(s => `<li>${s.no}회차 ${esc(s.topic)} · ${s.date}<span>${s.rec === "게시됨"
+        ? Array.from({ length: s.parts }, (_, k) => `<a onclick="alert('녹화본 재생 (가짜)')">${k + 1}부</a>`).join(" · ") : tag(s.rec, "warn")}</span></li>`).join("") || "<li>녹화본이 없습니다</li>"}</ul>`,
+    출결: `<table><tr><th>학생</th><th>수강</th>${done.slice(-5).map(s => `<th>${s.no}회차</th>`).join("")}<th>연속 결석</th></tr>
+      ${c.students.map(st => `<tr><td>${esc(st)}</td><td>${esc(accountOf(st)?.where || "")}</td>
+        ${done.slice(-5).map(s => `<td>${s.att[st] ? tag(s.att[st], s.att[st] === "결석" ? "warn" : s.att[st] === "출석" ? "ok" : "") : "-"}</td>`).join("")}
+        <td>${absentRun(c, st) || ""}</td></tr>`).join("")}</table>`,
+  };
+  return `<h2>${esc(c.name)}</h2><p class="note">강사 ${esc(c.teacher)} · ${esc(c.days)} · 수강생 ${c.students.length}명</p>
+    <div class="tabs">${tabs.map(t => `<button class="${t === tab ? "on" : ""}" onclick="tab='${t}';render()">${t}</button>`).join("")}</div>
+    <div class="card">${body[tab]}</div>`;
+}
+const today = () => fmt(new Date());
+function addNotice(e) { e.preventDefault(); cls(classId).notices.unshift({ title: document.getElementById("nt").value, date: today() }); commit(); }
+function addAsg(e) { e.preventDefault(); cls(classId).assignments.push({ title: document.getElementById("at").value, due: document.getElementById("ad").value, submitted: [] }); commit(); }
+function ask(e) { e.preventDefault(); cls(classId).questions.unshift({ who: me().name, title: document.getElementById("qt").value, answer: "" }); commit(); }
+function answer(i) { const t = prompt("답변 내용"); if (t) { cls(classId).questions[i].answer = t; commit(); } }
+
+// ---------- 멘토 ----------
+function mentorHome() {
+  const rows = [];
+  S.classes.forEach(c => c.students.forEach(name => rows.push({ c, name, ab: absentRun(c, name), mi: missing(c, name) })));
+  const flagged = rows.filter(r => r.ab >= 2 || r.mi >= 2);
+  return `<h2>먼저 연락할 학생 ${flagged.length}명</h2>
+  <div class="card"><table><tr><th>학생</th><th>반</th><th>사유</th><th></th></tr>
+    ${flagged.map(r => `<tr><td>${esc(r.name)}</td><td>${esc(r.c.name)}</td><td>${r.ab >= 2 ? tag(`연속 결석 ${r.ab}회`, "warn") : ""} ${r.mi >= 2 ? tag(`과제 미제출 ${r.mi}건`, "warn") : ""}</td>
+      <td><button class="small" onclick="alert('관리 일지 작성 (가짜)')">관리 일지</button></td></tr>`).join("") || `<tr><td colspan="4" class="note">없습니다</td></tr>`}</table></div>
+  <div class="card"><h3>담당 학생 전체</h3><ul class="list">
+    ${rows.map(r => `<li>${esc(r.name)} · ${esc(r.c.name)}<span>${r.ab || r.mi ? tag("확인 필요", "warn") : tag("양호", "ok")}</span></li>`).join("")}</ul></div>`;
+}
+
+// ---------- 지점 관리자: 반 관리, 학생 등록 ----------
+function branchClasses() {
+  const teachers = S.accounts.filter(a => a.role === "teacher"), students = S.accounts.filter(a => a.role === "student");
+  return `<h2>반 관리</h2>
+  <div class="card"><table><tr><th>반</th><th>강사</th><th>수강생</th><th>출석률</th><th>진도</th><th>학생 추가</th></tr>
+    ${S.classes.map(c => `<tr><td><a onclick="openClass('${c.id}')">${esc(c.name)}</a></td><td>${esc(c.teacher)}</td><td>${c.students.length}</td><td>${attRate(c) ?? "-"}${attRate(c) == null ? "" : "%"}</td>
+      <td>${bar(doneCount(c) / c.total * 100)}</td>
+      <td><select id="en-${c.id}"><option value="">학생 선택</option>${students.filter(s => !c.students.includes(s.name)).map(s => `<option>${esc(s.name)}</option>`).join("")}</select>
+        <button class="small" onclick="enroll('${c.id}')">추가</button></td></tr>`).join("")}</table></div>
+  <div class="card"><h3>반 만들기</h3>
+    <form class="row" onsubmit="createClass(event)">
+      <input id="cn" placeholder="과정명 (예: 언리얼 4기)" required>
+      <select id="ct">${teachers.map(t => `<option>${esc(t.name)}</option>`).join("")}</select>
+      <input id="cd" placeholder="요일·시간 (예: 월·수 19:00–22:00)" required>
+      <input id="cc" type="number" min="1" max="200" value="40" style="width:80px"> 회차
+      <button class="primary">만들기</button>
+    </form></div>`;
+}
+function createClass(e) {
+  e.preventDefault();
+  const v = id => document.getElementById(id).value.trim();
+  S.classes.push(makeClass({ name: v("cn"), teacher: v("ct"), days: v("cd"), total: +v("cc") }));
+  commit();
+}
+function enroll(cid) { const name = document.getElementById("en-" + cid).value; if (name) { cls(cid).students.push(name); commit(); } }
+
+function branchAccounts() {
+  return `<h2>계정</h2>
+  <div class="card"><h3>계정 등록</h3>
+    <form class="row" onsubmit="register(event)">
+      <input id="rn" placeholder="이름" required>
+      <select id="rr"><option value="student">학생</option><option value="teacher">강사</option><option value="mentor">멘토</option></select>
+      <select id="rw"><option>대면</option><option>원격</option></select>
+      <select id="rc"><option value="">반 (학생만)</option>${S.classes.map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join("")}</select>
+      <button class="primary">등록</button>
+    </form>
+    <p class="note">등록하면 로그인 아이디가 만들어집니다. 비밀번호는 아무 값이나 됩니다.</p></div>
+  <div class="card"><table><tr><th>이름</th><th>역할</th><th>아이디</th><th>수강 반</th></tr>
+    ${S.accounts.filter(a => a.role !== "hq").map(a => `<tr><td>${esc(a.name)}</td><td>${tag(ROLE_NAME[a.role])}</td><td>${a.id}</td>
+      <td>${S.classes.filter(c => c.students.includes(a.name)).map(c => esc(c.name)).join(", ")}</td></tr>`).join("")}</table></div>`;
+}
+function register(e) {
+  e.preventDefault();
+  const name = document.getElementById("rn").value.trim(), role = document.getElementById("rr").value, cid = document.getElementById("rc").value;
+  if (S.accounts.some(a => a.name === name)) { alert("같은 이름이 이미 있습니다."); return; }
+  const id = role + (S.accounts.filter(a => a.role === role).length + 1);
+  S.accounts.push({ id, name, role, where: document.getElementById("rw").value, made: true });
+  if (role === "student" && cid) cls(cid).students.push(name);
+  alert(`${name} 계정을 만들었습니다. 아이디: ${id}`);
+  commit();
+}
+
+// ---------- 본사 ----------
+function hqHome() {
+  const unanswered = S.classes.reduce((n, c) => n + c.questions.filter(q => !q.answer).length, 0);
+  const missingRec = S.classes.reduce((n, c) => n + c.sessions.filter(s => s.rec === "녹화 없음").length, 0);
+  const rates = S.classes.map(attRate).filter(r => r != null);
+  const rate = rates.length ? Math.round(rates.reduce((a, b) => a + b, 0) / rates.length) : "-";
+  return `<h2>전 지점 현황</h2>
+  <div class="card"><table><tr><th>지점</th><th>운영 반</th><th>평균 출석률</th><th>미답변 질문</th><th>녹화 누락</th></tr>
+    <tr><td>시범 지점</td><td>${S.classes.length}</td><td>${rate}%</td><td>${unanswered}</td><td>${missingRec ? tag(missingRec + "건", "warn") : 0}</td></tr>
+    ${Array.from({ length: 15 }, (_, i) => `<tr><td>지점 ${String(i + 2).padStart(2, "0")}</td><td colspan="4" class="note">도입 전</td></tr>`).join("")}</table></div>`;
+}
+
+// ---------- 화면 전환 ----------
+const PAGES = {
+  student: { 홈: studentHome, 반: classPage },
+  teacher: { 홈: teacherHome, 반: classPage },
+  mentor: { 홈: mentorHome, 반: classPage },
+  branch: { 홈: branchClasses, 계정: branchAccounts, 반: classPage },
+  hq: { 홈: hqHome },
+};
+function render() {
+  const u = me();
+  document.getElementById("who").innerHTML = u ? `${esc(u.name)} · ${ROLE_NAME[u.role]} <button class="small" onclick="logout()">로그아웃</button>` : "";
+  if (!u) { document.getElementById("nav").innerHTML = ""; document.getElementById("app").innerHTML = loginPage(); return; }
+  const pages = PAGES[u.role];
+  if (!pages[page]) page = "홈";
+  document.getElementById("nav").innerHTML = Object.keys(pages).filter(p => !(u.role === "branch" && p === "반"))
+    .map(p => `<a class="${p === page ? "on" : ""}" onclick="go('${p}')">${p === "홈" && u.role === "branch" ? "반 관리" : p}</a>`).join("");
+  document.getElementById("app").innerHTML = pages[page]();
+}
+render();
+</script>
+</body>
+</html>
