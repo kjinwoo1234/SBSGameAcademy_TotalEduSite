@@ -100,6 +100,8 @@
   .hcol { display:inline-grid; line-height:1.2; text-align:center; padding:3px 7px; border-radius:7px; font-weight:700; color:var(--ink); }
   .hcol small { font-weight:400; font-size:11px; color:var(--sub); }
   .hcol.pend { outline:2px dashed var(--yel); outline-offset:1px; }
+  table.att th, table.att td { text-align:center; }
+  table.att th:nth-child(-n+2), table.att td:nth-child(-n+2) { text-align:left; }  /* 학생, 수강 */
   table.att [data-col] { cursor:pointer; transition:background .12s; }
   table.att .hov { background:var(--okbg); }
   table.att th.hov { border-radius:10px 10px 0 0; }
