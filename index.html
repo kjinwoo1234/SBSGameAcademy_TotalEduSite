@@ -110,9 +110,13 @@
   .cal { display:grid; grid-template-columns:repeat(7,1fr); gap:4px; text-align:center; }
   .cal .cw { font-size:12px; color:var(--sub); padding:2px 0; }
   .mbox .calbox .row .btn { flex:0 0 auto; }
-  .tfield { display:inline-flex; align-items:center; gap:4px; }
-  .tfield select, .tfield input { min-height:38px; padding:4px 8px; }
-  .tfield input { width:64px; }
+  .combo { position:relative; display:inline-flex; }
+  .combo input { width:84px; min-height:38px; padding:4px 10px; border-radius:10px 0 0 10px; font-family:"Space Grotesk","Noto Sans KR",sans-serif; }
+  .cbtn { border:1px solid var(--line); border-left:0; border-radius:0 10px 10px 0; background:var(--bg); padding:0 10px; color:var(--sub); }
+  .clist { position:absolute; top:calc(100% + 4px); left:0; z-index:5; width:100%; max-height:190px; overflow:auto; display:grid; background:var(--card); border:1px solid var(--line); border-radius:10px; box-shadow:0 8px 24px rgba(5,9,18,.18); }
+  .clist[hidden] { display:none; }
+  .clist button { border:0; background:none; padding:6px 10px; text-align:left; font-family:"Space Grotesk",sans-serif; }
+  .clist button:hover, .clist button.on { background:var(--okbg); color:var(--mintd); font-weight:700; }
   .cday { height:34px; border:1px solid transparent; border-radius:8px; background:var(--bg); font-size:14px; padding:0; }
   .cday:hover { border-color:var(--mint); }
   .cday.today { border-color:var(--line); font-weight:700; }
@@ -615,23 +619,46 @@ const calRender = () => document.getElementById("cal").innerHTML = calHtml();
 function calMove(n) { const d = new Date(cal.y, cal.m + n, 1); cal.y = d.getFullYear(); cal.m = d.getMonth(); calRender(); }
 function calToggle(k) { cal.picked.has(k) ? cal.picked.delete(k) : cal.picked.add(k); calRender(); }
 
-// 수업 시간: 시는 드롭다운으로 1시간 단위로 빠르게 고르고, 분은 숫자로 세부 조절한다. tp = { s, e } (자정부터 분)
+// 수업 시간: 시작·종료를 한 칸씩 받는다. 19:10처럼 직접 적거나, ▾ 목록에서 정각을 고른다. tp = { s, e } (자정부터 분, 잘못 적으면 NaN)
 let tp = null;
 const hm = m => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
-const lenText = len => len <= 0 ? "종료가 시작보다 늦어야 합니다" : [len >= 60 ? Math.floor(len / 60) + "시간" : "", len % 60 ? len % 60 + "분" : ""].filter(Boolean).join(" ");
+// "19:10", "19시10분", "1910", "19" 모두 받는다
+function parseHm(t) {
+  const d = String(t).replace(/[^\d:]/g, " ").trim().match(/^(\d{1,2})(?:[: ]+(\d{1,2})|(\d{2}))?$/);
+  if (!d) return NaN;
+  const h = +d[1], m = +(d[2] ?? d[3] ?? 0);
+  return h <= 23 && m <= 59 ? h * 60 + m : NaN;
+}
+const lenText = len => Number.isNaN(len) ? "19:10처럼 적어 주세요" : len <= 0 ? "종료가 시작보다 늦어야 합니다"
+  : [len >= 60 ? Math.floor(len / 60) + "시간" : "", len % 60 ? len % 60 + "분" : ""].filter(Boolean).join(" ");
+const timeOk = () => tp.e > tp.s;  // NaN이면 false
+function combo(k, label) {
+  return `<span class="combo"><input id="t${k}" value="${hm(tp[k])}" inputmode="numeric" aria-label="${label} 시간" autocomplete="off"
+      oninput="readTime()" onchange="if(!Number.isNaN(tp.${k}))this.value=hm(tp.${k})">
+    <button type="button" class="cbtn" aria-label="${label} 시간 목록" aria-expanded="false" onclick="comboOpen('${k}',this)">▾</button>
+    <div class="clist" id="l${k}" role="listbox" hidden>${Array.from({ length: 24 }, (_, h) => `<button type="button" role="option" data-v="${h * 60}" onclick="comboPick('${k}',${h * 60})">${hm(h * 60)}</button>`).join("")}</div></span>`;
+}
 function timeHtml() {
-  const part = (k, label) => { const h = Math.floor(tp[k] / 60), m = tp[k] % 60;
-    return `<span class="tfield"><select id="${k}h" aria-label="${label} 시" onchange="readTime()">${Array.from({ length: 24 }, (_, i) => `<option value="${i}" ${i === h ? "selected" : ""}>${String(i).padStart(2, "0")}시</option>`).join("")}</select>
-      <input id="${k}m" type="number" min="0" max="59" value="${m}" aria-label="${label} 분" oninput="readTime()" onchange="this.value=Math.min(59,Math.max(0,+this.value||0));readTime()"><span class="meta">분</span></span>`; };
-  return `<div class="row">${part("s", "시작")}<span class="meta">부터</span>${part("e", "종료")}<span class="meta">까지</span>
-    <span id="tlen" class="tag ${tp.e > tp.s ? "t-ok" : "t-red"} num">${lenText(tp.e - tp.s)}</span></div>`;
+  return `<div class="row">${combo("s", "시작")}<span class="meta">부터</span>${combo("e", "종료")}<span class="meta">까지</span>
+    <span id="tlen" class="tag ${timeOk() ? "t-ok" : "t-red"} num">${lenText(tp.e - tp.s)}</span></div>`;
 }
-// 분 칸에 입력하는 동안 포커스를 잃지 않도록 다시 그리지 않고 길이 표시만 바꾼다
+// 입력하는 동안 포커스를 잃지 않도록 다시 그리지 않고 길이 표시만 바꾼다
 function readTime() {
-  const get = k => +document.getElementById(k + "h").value * 60 + Math.min(59, Math.max(0, +document.getElementById(k + "m").value || 0));
-  tp = { s: get("s"), e: get("e") };
-  const t = document.getElementById("tlen"); t.textContent = lenText(tp.e - tp.s); t.className = `tag ${tp.e > tp.s ? "t-ok" : "t-red"} num`;
+  tp = { s: parseHm(document.getElementById("ts").value), e: parseHm(document.getElementById("te").value) };
+  const t = document.getElementById("tlen"); t.textContent = lenText(tp.e - tp.s); t.className = `tag ${timeOk() ? "t-ok" : "t-red"} num`;
 }
+function comboClose() { document.querySelectorAll(".clist").forEach(l => l.hidden = true); document.querySelectorAll(".cbtn").forEach(b => b.setAttribute("aria-expanded", "false")); }
+function comboOpen(k, btn) {
+  const l = document.getElementById("l" + k), open = l.hidden;
+  comboClose(); if (!open) return;
+  l.hidden = false; btn.setAttribute("aria-expanded", "true");
+  // 지금 값과 가장 가까운 정각을 표시하고 보이게 한다
+  const cur = Number.isNaN(tp[k]) ? 9 * 60 : Math.floor(tp[k] / 60) * 60;
+  l.querySelectorAll("button").forEach(b => b.classList.toggle("on", +b.dataset.v === cur));
+  l.querySelector(".on")?.scrollIntoView({ block: "center" });
+}
+function comboPick(k, v) { document.getElementById("t" + k).value = hm(v); comboClose(); readTime(); }
+document.addEventListener("click", e => { if (!e.target.closest(".combo")) comboClose(); });
 function openCreateClass() {
   const isTeacher = me().role === "teacher", now = new Date();
   cal = { y: now.getFullYear(), m: now.getMonth(), picked: new Set() };
@@ -652,7 +679,7 @@ function openCreateClass() {
 function createClass(e) {
   e.preventDefault();
   if (!cal.picked.size) { toast("달력에서 수업 날짜를 골라 주세요"); return; }
-  if (tp.e <= tp.s) { toast("종료 시간이 시작 시간보다 늦어야 합니다"); return; }
+  if (!timeOk()) { toast("수업 시간을 확인해 주세요"); return; }
   const u = me(), v = id => document.getElementById(id).value.trim(), dates = [...cal.picked].sort();
   const req = { name: v("cn"), time: `${hm(tp.s)}–${hm(tp.e)}`, dates };
   if (u.role === "teacher") {
