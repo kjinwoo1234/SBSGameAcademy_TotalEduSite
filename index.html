@@ -110,6 +110,7 @@
   .cal { display:grid; grid-template-columns:repeat(7,1fr); gap:4px; text-align:center; }
   .cal .cw { font-size:12px; color:var(--sub); padding:2px 0; }
   .mbox .calbox .row .btn { flex:0 0 auto; }
+  #tpick .seg { display:flex; } #tpick .seg button { flex:1; } #tpick select { min-height:38px; }
   .cday { height:34px; border:1px solid transparent; border-radius:8px; background:var(--bg); font-size:14px; padding:0; }
   .cday:hover { border-color:var(--mint); }
   .cday.today { border-color:var(--line); font-weight:700; }
@@ -612,17 +613,33 @@ const calRender = () => document.getElementById("cal").innerHTML = calHtml();
 function calMove(n) { const d = new Date(cal.y, cal.m + n, 1); cal.y = d.getFullYear(); cal.m = d.getMonth(); calRender(); }
 function calToggle(k) { cal.picked.has(k) ? cal.picked.delete(k) : cal.picked.add(k); calRender(); }
 
+// 수업 시간: 자주 쓰는 시간대는 한 번에 고르고, 아니면 시작·종료를 30분 단위로 고른다. tp = { s, e } (자정부터 분)
+let tp = null;
+const hm = m => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+const TIME_PRESETS = [["오전", 10 * 60, 13 * 60], ["오후", 14 * 60, 17 * 60], ["저녁", 19 * 60, 22 * 60]];
+function timeHtml() {
+  const opts = (from, to, sel) => { let o = ""; for (let m = from; m <= to; m += 30) o += `<option value="${m}" ${m === sel ? "selected" : ""}>${hm(m)}</option>`; return o; };
+  const len = tp.e - tp.s;
+  return `<div class="seg" role="group" aria-label="자주 쓰는 시간대">${TIME_PRESETS.map(([n, s, e]) => { const on = tp.s === s && tp.e === e;
+      return `<button type="button" class="${on ? "on" : ""}" aria-pressed="${on}" onclick="setTime(${s},${e})">${n} <span class="num">${hm(s)}–${hm(e)}</span></button>`; }).join("")}</div>
+    <div class="row"><select aria-label="시작 시간" onchange="setTime(+this.value, Math.max(tp.e, +this.value + 30))" title="종료보다 늦추면 종료가 30분 뒤로 밀립니다">${opts(8 * 60, 22 * 60, tp.s)}</select>
+      <span class="meta">부터</span>
+      <select aria-label="종료 시간" onchange="setTime(tp.s, +this.value)">${opts(tp.s + 30, 23 * 60, tp.e)}</select>
+      <span class="meta">까지</span><span class="tag t-ok num">${[len >= 60 ? Math.floor(len / 60) + "시간" : "", len % 60 ? "30분" : ""].filter(Boolean).join(" ")}</span></div>`;
+}
+function setTime(s, e) { tp = { s, e: Math.min(e, 23 * 60) }; document.getElementById("tpick").innerHTML = timeHtml(); }
 function openCreateClass() {
   const isTeacher = me().role === "teacher", now = new Date();
   cal = { y: now.getFullYear(), m: now.getMonth(), picked: new Set() };
+  tp = { s: 14 * 60, e: 17 * 60 };
   const teachers = S.accounts.filter(a => a.role === "teacher");
   document.getElementById("modal").innerHTML = `<div class="modal on" onclick="if(event.target===this)closeModal()">
     <form class="mbox wide" role="dialog" aria-modal="true" aria-labelledby="mt" onsubmit="createClass(event)">
       <h3 id="mt">${isTeacher ? "수업 개설 요청" : "수업 개설"}</h3>
       ${isTeacher ? `<p class="meta" style="margin:0">지점 관리자가 승인하면 수업이 열립니다.</p>` : ""}
       <label>과정명<input id="cn" placeholder="예: 언리얼 클라이언트 4기" required></label>
-      <div class="row"><label style="flex:1">수업 시간<input id="cd" placeholder="예: 19:00–22:00" required></label>
-        ${isTeacher ? "" : `<label style="flex:1">강사<select id="ct"><option value="">나중에 지정</option>${teachers.map(t => `<option>${esc(t.name)}</option>`).join("")}</select></label>`}</div>
+      ${isTeacher ? "" : `<label>강사<select id="ct"><option value="">나중에 지정</option>${teachers.map(t => `<option>${esc(t.name)}</option>`).join("")}</select></label>`}
+      <div><div style="font-size:14px;font-weight:500;margin-bottom:4px">수업 시간</div><div class="calbox" id="tpick">${timeHtml()}</div></div>
       <div><div style="font-size:14px;font-weight:500;margin-bottom:4px">수업 날짜</div><div id="cal" class="calbox">${calHtml()}</div></div>
       <div class="row" style="justify-content:flex-end"><button type="button" class="btn" onclick="closeModal()">취소</button><button class="btn pri">${isTeacher ? "요청 보내기" : "개설"}</button></div>
     </form></div>`;
@@ -632,7 +649,7 @@ function createClass(e) {
   e.preventDefault();
   if (!cal.picked.size) { toast("달력에서 수업 날짜를 골라 주세요"); return; }
   const u = me(), v = id => document.getElementById(id).value.trim(), dates = [...cal.picked].sort();
-  const req = { name: v("cn"), time: v("cd"), dates };
+  const req = { name: v("cn"), time: `${hm(tp.s)}–${hm(tp.e)}`, dates };
   if (u.role === "teacher") {
     S.classRequests.unshift({ ...req, teacher: u.name, status: "대기", date: today() });
     closeModal(); commit(); toast("지점 관리자에게 개설 요청을 보냈습니다"); return;
