@@ -2,12 +2,15 @@
   "name": "sbs-total-edu-site",
   "private": true,
   "workspaces": [
-    "web"
+    "web",
+    "server"
   ],
   "scripts": {
     "dev": "npm run dev -w web",
+    "server": "npm run dev -w server",
     "build": "npm run build -w web",
     "preview": "npm run preview -w web",
-    "test": "npm run test -w web"
+    "test": "npm run test -w web -- --run && npm run test -w server",
+    "lint": "npm run lint -w web"
   }
 }
