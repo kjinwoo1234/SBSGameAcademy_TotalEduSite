@@ -3,17 +3,27 @@
 SBS게임아카데미 16개 지점이 각자 반을 운영하면서 출결, 과제, 질문, 진도, 커리큘럼, 수업 녹화본을 한 사이트에서 관리하는 수업 플랫폼입니다.
 본사는 같은 사이트에서 전 지점 현황을 모아 봅니다.
 
-## 프로토타입
+## 문서
 
-`npm run dev` 로 띄워 화면을 볼 수 있습니다. 가짜 계정으로 로그인해 학생 등록, 반 만들기, 수업 시작·출석·종료를 해 볼 수 있고, 데이터는 그 브라우저에만 저장됩니다.
+[_documentation](_documentation/README.md) 에서 제안서, 기획서를 비롯한 각종 문서의 링크를 확인할 수 있습니다.
+
+## 폴더
+
+| 폴더 | 내용 |
+|---|---|
+| [web](web/README.md) | 사이트 화면 (React + Vite) |
+| [server](server/README.md) | 백엔드 |
+| [_documentation](_documentation/README.md) | 문서 목차 |
+
+`package.json` 의 npm workspaces로 폴더들을 묶습니다.
 
 ## 개발
 
-React + Vite 프로젝트입니다. Node.js LTS가 필요합니다.
+Node.js LTS가 필요합니다. 저장소 루트에서 실행합니다.
 
 ```
 npm install
 npm run dev
 ```
 
-`npm run build` 로 `dist/` 에 빌드합니다.
+`npm run build` 를 실행하면 `web/dist/` 에 빌드 결과가 생깁니다.

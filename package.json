@@ -1,18 +1,12 @@
 {
   "name": "sbs-total-edu-site",
   "private": true,
-  "type": "module",
+  "workspaces": [
+    "web"
+  ],
   "scripts": {
-    "dev": "vite",
-    "build": "vite build",
-    "preview": "vite preview"
-  },
-  "dependencies": {
-    "react": "^19.3.1",
-    "react-dom": "^19.3.1"
-  },
-  "devDependencies": {
-    "@vitejs/plugin-react": "^6.3.1",
-    "vite": "^8.4.4"
+    "dev": "npm run dev -w web",
+    "build": "npm run build -w web",
+    "preview": "npm run preview -w web"
   }
 }
