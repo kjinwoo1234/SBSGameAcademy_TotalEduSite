@@ -27,3 +27,15 @@ npm run dev
 ```
 
 `npm run build` 를 실행하면 `web/dist/` 에 빌드 결과가 생깁니다.
+
+## 테스트
+
+테스트는 [Vitest](https://vitest.dev/guide/)로 합니다. 기능을 만들거나 버그를 고칠 때는 실패하는 테스트를 먼저 쓰고, 그 테스트를 통과시키는 코드를 씁니다.
+
+```
+npm test
+```
+
+파일을 저장할 때마다 테스트가 다시 돌아갑니다. 한 번만 돌리려면 `npm test -- run` 을 씁니다.
+테스트 파일은 대상 파일 옆에 `이름.test.js` 로 둡니다. 예: `web/src/data.js` → `web/src/data.test.js`.
+화면 계산은 컴포넌트 안에 두지 말고 `data.js` 같은 함수로 빼야 테스트할 수 있습니다.
