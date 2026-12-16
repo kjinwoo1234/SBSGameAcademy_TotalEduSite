@@ -71,7 +71,7 @@ export function BranchAccounts() {
     const f = new FormData(e.target), name = f.get("name").trim(), role = f.get("role"), cid = f.get("cls");
     if (S.accounts.some(a => a.name === name)) { toast("같은 이름이 이미 있습니다"); return; }
     const id = role + (S.accounts.filter(a => a.role === role).length + 1);
-    S.accounts.push({ id, name, role, where: f.get("where"), made: true });
+    S.accounts.push({ id, name, role, where: f.get("where") });
     if (role === "student" && cid) cls(S, cid).students.push(name);
     e.target.reset(); commit(); toast(`${name} 계정을 만들었습니다. 아이디: ${id}`);
   };

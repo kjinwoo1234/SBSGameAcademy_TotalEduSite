@@ -1,5 +1,5 @@
 import { useEffect, useReducer, useRef, useState } from "react";
-import { ATT_MARK, DASH_ROLES, KEY, ROLE_NAME, cls, doneCount, load, me, myClasses, nextSession, seed, store } from "./data.js";
+import { ATT_MARK, DASH_ROLES, ROLE_NAME, cls, doneCount, emptyState, me, myClasses, nextSession } from "./data.js";
 import { AppCtx } from "./ui.jsx";
 import { LandingHero, LandingPage, LoginPage } from "./pages/Landing.jsx";
 import { StudentDash, TeacherDash } from "./pages/Dash.jsx";
@@ -20,9 +20,9 @@ const PAGES = {
 const IDLE = { state: "idle", sec: 0, breakLeft: 0 };
 
 export default function App() {
-  // 가짜 데이터는 고친 뒤 commit()으로 저장하고 다시 그린다
+  // 데이터는 고친 뒤 commit()으로 다시 그린다
   const data = useRef(null);
-  data.current ??= load();
+  data.current ??= emptyState();
   const S = data.current;
   const [, bump] = useReducer(x => x + 1, 0);
   const [ui, setUiState] = useState({ page: "홈", classId: null, loginView: false, filter: "전체", loginErr: "" });
@@ -32,7 +32,7 @@ export default function App() {
   const [toastMsg, setToastMsg] = useState({ text: "", on: false });
   const toastTimer = useRef();
 
-  const commit = () => { store.setItem(KEY, JSON.stringify(S)); bump(); };
+  const commit = bump;
   const toast = text => {
     setToastMsg({ text, on: true });
     clearTimeout(toastTimer.current);
@@ -59,10 +59,6 @@ export default function App() {
     S, u, ui, setUi, commit, toast, live, setLive, setModal, resumeNow,
     go: page => setUi({ page }),
     openClass: id => setUi({ classId: id, page: DASH_ROLES.includes(u.role) ? "수업 홈" : "커리큘럼" }),
-    resetAll() {
-      if (!confirm("가짜 데이터를 처음 상태로 되돌릴까요?")) return;
-      setLive(IDLE); store.removeItem(KEY); data.current = seed(); setUi({ page: "홈" }); bump(); toast("처음 상태로 되돌렸습니다");
-    },
     logout() { setLive(IDLE); setModal(null); S.user = null; commit(); },
     startClass(c) {
       const n = nextSession(c);
@@ -75,7 +71,7 @@ export default function App() {
       c.students.forEach(name => { if (!n.att[name]) n.att[name] = "결석"; });
       n.status = "완료"; n.rec = "게시됨";
       setLive(IDLE); commit();
-      toast(`${n.no}회차 수업을 마쳤습니다. 녹화본이 게시됐습니다 (가짜)`);
+      toast(`${n.no}회차 수업을 마쳤습니다. 녹화본이 게시됐습니다`);
     },
   };
 
@@ -97,7 +93,7 @@ export default function App() {
 
   // 안쪽 함수는 컴포넌트가 아니라 그리기 함수로 부른다 (매번 새 컴포넌트가 되어 다시 마운트되지 않게)
   function header(page) {
-    const sub = u ? `시범 지점 · ${ROLE_NAME[u.role]} 화면` : "전 지점 수업 사이트 · 프로토타입";
+    const sub = u ? `시범 지점 · ${ROLE_NAME[u.role]} 화면` : "전 지점 수업 사이트";
     const dash = u && DASH_ROLES.includes(u.role);
     const tabs = u ? Object.keys(PAGES[u.role]).filter(p => !(dash && page === "홈" && p !== "홈")) : [];
     return (
@@ -106,8 +102,6 @@ export default function App() {
           <div className="brand"><b>{sub}</b><h1>SBS게임아카데미 수업 사이트</h1></div>
           <div className="who">
             {u && <><span className={`pill ${u.role === "student" ? "p-stu" : "p-staff"}`}>{ROLE_NAME[u.role]}</span><span>{u.name}</span></>}
-            <span className="pill p-demo">가짜 데이터</span>
-            <button className="ghost" onClick={app.resetAll}>초기화</button>
             {u ? <button className="ghost" onClick={app.logout}>로그아웃</button>
               : ui.loginView ? <button className="ghost" onClick={() => setUi({ loginView: false })}>수업 현황</button>
               : <button className="btn sm pri" onClick={() => setUi({ loginView: true })}>로그인</button>}

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { DASH_ROLES, ROLE_NAME, isLive, isToday, myClasses } from "../data.js";
+import { DASH_ROLES, isLive, isToday, myClasses } from "../data.js";
 import { Empty, Kpi, useApp } from "../ui.jsx";
 import { ClassCard } from "./Dash.jsx";
 
@@ -49,12 +49,8 @@ export function LoginPage() {
   return (
     <div className="login">
       <div><h2>수업 사이트 로그인</h2>
-        <p className="lead">지점에서 받은 아이디로 로그인하세요. 이 프로토타입은 비밀번호를 아무 값이나 넣어도 됩니다.</p>
+        <p className="lead">지점에서 받은 아이디로 로그인하세요.</p>
         <ul><li>수업 입장과 녹화본 다시보기</li><li>출결·과제·질문을 한 곳에서</li><li>역할별로 필요한 것만 보이는 홈</li></ul>
-        <p className="meta">가짜 계정 (누르면 입력칸이 채워집니다)</p>
-        <div className="row">{S.accounts.filter(a => ["student", "teacher", "mentor", "admin", "hq"].includes(a.id) || a.made).map(a => (
-          <button key={a.id} className="btn sm" onClick={() => { setId(a.id); setPw("1234"); }}>{a.name} · {ROLE_NAME[a.role]}</button>
-        ))}</div>
       </div>
       <form className="card" onSubmit={login}>
         <label>아이디<input autoComplete="off" value={id} onChange={e => setId(e.target.value)} /></label>

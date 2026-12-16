@@ -19,7 +19,7 @@ header.in .top { padding-bottom:0; }
 .brand h1 { margin:2px 0 0; font-size:clamp(22px,3vw,30px); line-height:1.15; font-weight:900; }
 .who { display:flex; gap:8px; align-items:center; flex-wrap:wrap; font-size:14px; color:#ACBBD0; }
 .pill { display:inline-flex; align-items:center; border-radius:999px; padding:4px 12px; font-size:13px; font-weight:700; white-space:nowrap; }
-.p-stu { background:var(--mint); color:var(--navy); } .p-staff { background:var(--yel); color:var(--navy); } .p-demo { border:1px dashed #ACBBD0; color:#ACBBD0; }
+.p-stu { background:var(--mint); color:var(--navy); } .p-staff { background:var(--yel); color:var(--navy); }
 .ghost { background:transparent; border:1px solid #3A4A66; color:#F4F7FC; border-radius:10px; min-height:36px; padding:4px 12px; font-size:14px; }
 nav.tabs { display:flex; gap:4px; overflow-x:auto; margin-top:16px; scrollbar-width:none; }
 nav.tabs a { flex:0 0 auto; color:#ACBBD0; text-decoration:none; padding:12px 14px; border-bottom:3px solid transparent; font-weight:500; font-size:15px; }
