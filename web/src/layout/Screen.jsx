@@ -11,15 +11,17 @@ import { useNav } from "../state/nav.jsx";
 
 export function Screen() {
   const { me } = useData();
-  return me ? <MemberScreen /> : <PublicScreen />;
+  const { route } = useNav();
+  return me && route.page !== PageName.LANDING ? <MemberScreen /> : <PublicScreen />;
 }
 
 function PublicScreen() {
+  const { me } = useData();
   const { route } = useNav();
-  const login = route.page === PageName.LOGIN;
+  const login = !me && route.page === PageName.LOGIN;
   return (
     <>
-      <Header page={route.page} />
+      <Header page={login ? PageName.LOGIN : PageName.LANDING} />
       {login ? <LoginPage /> : <LandingPage />}
     </>
   );

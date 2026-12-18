@@ -6,6 +6,7 @@ import { MentorHome } from "./pages/staff/MentorHome.jsx";
 import { BranchClasses } from "./pages/staff/BranchClasses.jsx";
 import { BranchAccounts } from "./pages/staff/BranchAccounts.jsx";
 import { HqHome } from "./pages/staff/HqHome.jsx";
+import { DASH_ROLES } from "./data.js";
 import { PageName } from "./pageName.js";
 
 const CLASS_PAGES = Object.fromEntries(CLASS_TABS.map(t => [t, ClassPage]));
@@ -16,3 +17,11 @@ export const ROUTES = {
   branch: { [PageName.HOME]: BranchClasses, [PageName.ACCOUNTS]: BranchAccounts, ...CLASS_PAGES },
   hq: { [PageName.HOME]: HqHome },
 };
+
+const OUTSIDE_CLASS = [PageName.HOME, PageName.LANDING];
+
+export function accessiblePages(role, page) {
+  if (!role) return [PageName.LANDING];
+  const memberPages = DASH_ROLES.includes(role) && OUTSIDE_CLASS.includes(page) ? [PageName.HOME] : Object.keys(ROUTES[role]);
+  return [...memberPages, PageName.LANDING];
+}

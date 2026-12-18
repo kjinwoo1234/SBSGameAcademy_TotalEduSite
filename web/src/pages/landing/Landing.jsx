@@ -4,12 +4,14 @@ import { WEEK, fromIso, isoDateLabel, toIso } from "../../data.js";
 import { fetchedLabel, inLesson, nextSession, notStarted, runsOn } from "../../timetable.js";
 import { Empty, Kpi, RecTag, Tag } from "../../ui.jsx";
 import { useNav } from "../../state/nav.jsx";
+import { useData } from "../../state/data.jsx";
 
 function LandingHero({ lessons, now }) {
+  const { me } = useData();
   return (
     <section className="stage hero">
       <div className="wrap stagein">
-        <div><h2>지금 수업 현황</h2><span className="meta">인트라넷 시간표에 있는 이 지점의 앞으로 30일 수업입니다. 수업 입장, 녹화본, 과제는 로그인 뒤에 볼 수 있습니다.</span></div>
+        <div><h2>지금 수업 현황</h2><span className="meta">인트라넷 시간표에 있는 이 지점의 앞으로 30일 수업입니다.{!me && " 수업 입장, 녹화본, 과제는 로그인 뒤에 볼 수 있습니다."}</span></div>
         <div className="kpis">
           <Kpi label="수업" value={lessons.length} sub="개" />
           <div className="kpi live"><small>지금 수업 중</small><b className="num">{lessons.filter(l => inLesson(l, now)).length}</b><em>개</em></div>

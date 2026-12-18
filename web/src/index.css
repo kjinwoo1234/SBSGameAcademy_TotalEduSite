@@ -31,8 +31,7 @@ button { cursor:pointer; }
 .wrap { max-width:1240px; margin:0 auto; padding:0 max(4vw,16px); }
 
 header { background:var(--navy); color:#F4F7FC; }
-.top { display:flex; flex-wrap:wrap; gap:12px 20px; align-items:center; justify-content:space-between; padding-top:18px; padding-bottom:18px; }
-header.in .top { padding-bottom:0; }
+.top { display:flex; flex-wrap:wrap; gap:12px 20px; align-items:center; justify-content:space-between; padding-top:18px; }
 .brand b { display:block; font-size:13px; color:var(--mint); font-weight:700; }
 .brand h1 { margin:2px 0 0; font-size:clamp(22px,3vw,30px); line-height:1.15; font-weight:900; }
 .who { display:flex; gap:8px; align-items:center; flex-wrap:wrap; font-size:14px; color:#ACBBD0; }
