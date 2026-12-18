@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { currentUser, daysLabel, durationText, emptyDb, hourMin, importLessons, isoDateLabel, myClasses, parseHourMin, signIn, signOut, timerText } from "./data.js";
+import { careStatus, currentUser, daysLabel, durationText, emptyDb, hourMin, importLessons, isoDateLabel, myClasses, parseHourMin, signIn, signOut, timerText } from "./data.js";
 
 describe("signIn", () => {
   test("서버가 준 계정으로 로그인하고, 다시 로그인해도 계정이 하나만 남는다", () => {
@@ -89,4 +89,46 @@ describe("시간 표시", () => {
   test("timerText: 초 → MM:SS", () => expect(timerText(65)).toBe("01:05"));
   test("isoDateLabel: YYYY-MM-DD → MM/DD", () => expect(isoDateLabel("2026-01-05")).toBe("01/05"));
   test.each([[180, "3시간"], [90, "1시간 30분"], [45, "45분"]])("durationText(%i) → %s", (len, text) => expect(durationText(len)).toBe(text));
+});
+
+describe("careStatus", () => {
+  const NOW = new Date(2026, 11, 18);
+  const RECENT_LOG = new Date(2026, 11, 15);
+  const course = (marks, assignments = []) => ({
+    sessions: [...marks.map((m, i) => ({ no: i + 1, date: `12/${i + 1}`, status: "완료", att: m ? { 학생: m } : {} })), { no: marks.length + 1, date: "12/31", status: "예정", att: {} }],
+    assignments,
+  });
+  const status = (c, lastLog = RECENT_LOG) => careStatus({ course: c, name: "학생", lastLog, now: NOW });
+
+  test("결석도 미제출도 없고 최근 관리 기록이 있으면 정상", () => {
+    expect(status(course(["출석", "지각", "출석"]))).toEqual({ level: "정상", reasons: [] });
+  });
+
+  test("연속 결석 2회면 관리 필요", () => {
+    expect(status(course(["출석", "출석", "출석", "출석", "출석", "결석", "결석"]))).toEqual({ level: "관리 필요", reasons: ["연속 결석 2회"] });
+  });
+
+  test("기록이 3회차 이상이고 출석률이 70% 미만이면 관리 필요", () => {
+    expect(status(course(["결석", "출석", "결석", "출석"]))).toEqual({ level: "관리 필요", reasons: ["출석률 50%"] });
+  });
+
+  test("기록이 2회차뿐이면 출석률로는 관리 필요가 아니다", () => {
+    expect(status(course(["결석", "출석"])).level).toBe("주의");
+  });
+
+  test("지난 마감 과제를 2건 안 내면 관리 필요", () => {
+    const asg = [{ due: "12/1", submitted: [] }, { due: "12/2", submitted: [] }];
+    expect(status(course(["출석", "출석", "출석"], asg))).toEqual({ level: "관리 필요", reasons: ["과제 미제출 2건"] });
+  });
+
+  test("결석이나 미제출이 1건이면 주의", () => {
+    const asg = [{ due: "12/1", submitted: [] }];
+    expect(status(course(["결석", "출석", "출석", "출석"], asg))).toEqual({ level: "주의", reasons: ["결석 1회", "과제 미제출 1건"] });
+  });
+
+  test("관리 기록이 14일 이상 없으면 주의, 한 번도 없으면 기록 없음", () => {
+    expect(status(course(["출석"]), new Date(2026, 11, 4))).toEqual({ level: "주의", reasons: ["관리 기록 14일 없음"] });
+    expect(status(course(["출석"]), new Date(2026, 11, 5)).level).toBe("정상");
+    expect(status(course(["출석"]), null)).toEqual({ level: "주의", reasons: ["관리 기록 없음"] });
+  });
 });

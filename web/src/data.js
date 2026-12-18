@@ -53,6 +53,26 @@ export function missingCount(course, name) {
   if (joined < 0) return 0;
   return course.assignments.filter(a => { const d = course.sessions.findIndex(s => s.date === a.due); return !a.submitted.includes(name) && d >= joined && (now < 0 || d < now); }).length;
 }
+const MS_PER_SEC = 1000, MS_PER_DAY = HOURS_PER_DAY * MIN_PER_HOUR * SEC_PER_MIN * MS_PER_SEC;
+export const CARE = { NEED_STREAK: 2, NEED_RATE: 70, RATE_MIN_RECORDS: 3, NEED_MISSING: 2, LOG_STALE_DAYS: 14 };
+export function careStatus({ course, name, lastLog, now }) {
+  const marks = course.sessions.filter(s => s.status === "완료" && s.att[name]).map(s => s.att[name]);
+  const absent = marks.filter(m => m === "결석").length, streak = absentStreak(course, name), missing = missingCount(course, name);
+  const rate = marks.length ? Math.round((marks.length - absent) / marks.length * PERCENT) : null;
+  const need = [
+    streak >= CARE.NEED_STREAK && `연속 결석 ${streak}회`,
+    marks.length >= CARE.RATE_MIN_RECORDS && rate < CARE.NEED_RATE && `출석률 ${rate}%`,
+    missing >= CARE.NEED_MISSING && `과제 미제출 ${missing}건`,
+  ].filter(Boolean);
+  if (need.length) return { level: "관리 필요", reasons: need };
+  const logDays = lastLog ? Math.floor((now - lastLog) / MS_PER_DAY) : null;
+  const caution = [
+    absent > 0 && `결석 ${absent}회`,
+    missing > 0 && `과제 미제출 ${missing}건`,
+    logDays === null ? "관리 기록 없음" : logDays >= CARE.LOG_STALE_DAYS && `관리 기록 ${logDays}일 없음`,
+  ].filter(Boolean);
+  return { level: caution.length ? "주의" : "정상", reasons: caution };
+}
 export function attendanceRate(course) {
   let all = 0, ok = 0;
   course.sessions.forEach(s => Object.values(s.att).forEach(v => { all++; if (v !== "결석") ok++; }));
