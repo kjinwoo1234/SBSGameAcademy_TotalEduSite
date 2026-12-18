@@ -1,5 +1,7 @@
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { dirname } from "node:path";
 
 const MAX_LOGIN_BODY_BYTES = 10_000;  // 아이디·비밀번호만 오므로 이보다 크면 거절한다
 const HTTP = { BAD_REQUEST: 400, UNAUTHORIZED: 401, NOT_FOUND: 404, TOO_LARGE: 413, TOO_MANY: 429, SERVER_ERROR: 500, BAD_GATEWAY: 502, UNAVAILABLE: 503 };
@@ -38,11 +40,17 @@ const intranet = (path, body, headers = {}) => fetch(process.env.INTRANET_URL + 
   signal: AbortSignal.timeout(INTRANET_TIMEOUT_MS),
 });
 
-// 비로그인 화면에 보여 줄 시간표. 누군가 로그인할 때 하루가 지났으면 그 계정의 토큰으로 다시 받는다. 메모리에만 두므로 서버를 다시 켜면 비어 있다
+// 비로그인 화면에 보여 줄 시간표. 누군가 로그인할 때 하루가 지났으면 그 계정의 토큰으로 다시 받는다
+// 받을 때마다 JSON 파일에 남기고 서버를 켤 때 읽으므로, 다시 켜도 로그인을 기다리지 않는다. 파일이 없거나 깨졌으면 비어 있는 것으로 본다
 let timetable = null;  // { fetchedAt, classes }
 let timetableSync = null;
+let timetableFile = null;
 
-export const resetTimetable = () => { timetable = null; timetableSync = null; };
+export async function loadTimetable(file) {
+  timetableFile = file;
+  timetableSync = null;
+  timetable = await readFile(file, "utf8").then(JSON.parse).catch(() => null);
+}
 export const timetableSyncDone = () => timetableSync;
 
 const academyDate = ms => new Date(ms).toLocaleDateString("sv-SE", { timeZone: ACADEMY_TIME_ZONE });
@@ -81,6 +89,13 @@ async function fetchTimetable(auth) {
     byClass.get(row.class_time_no).sessions.push({ date: row.lecture_date, startTime: row.start_time, endTime: row.end_time });
   }
   timetable = { fetchedAt: new Date(now).toISOString(), classes: [...byClass.values()] };
+  if (!timetableFile) return;
+  try {
+    await mkdir(dirname(timetableFile), { recursive: true });
+    await writeFile(timetableFile, JSON.stringify(timetable));
+  } catch (e) {
+    console.error(new Date().toISOString(), "시간표 파일 저장 실패:", e.code);
+  }
 }
 
 async function fetchClassAttendance(auth, lesson) {

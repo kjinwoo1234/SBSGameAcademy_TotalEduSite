@@ -1,6 +1,9 @@
 import { test, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
-import { app, resetLoginFails, resetTimetable, timetableSyncDone } from "./app.js";
+import { mkdtemp, writeFile, readFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { app, resetLoginFails, loadTimetable, timetableSyncDone } from "./app.js";
 
 const post = body => app.request("/api/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 
@@ -23,6 +26,7 @@ const realFetch = globalThis.fetch;
 let calls;
 let scheduleReply;
 let attendanceReply;
+let timetableFile;
 const BOOK = {
   dates: ["2026-12-15", "2026-12-17", "2026-12-18"],
   list: [
@@ -46,7 +50,7 @@ const loginAndSync = async () => {
   return res;
 };
 
-beforeEach(() => {
+beforeEach(async () => {
   process.env.INTRANET_URL = "https://intranet.test";
   process.env.TIMETABLE_SITE_CODE = "02";
   process.env.TIMETABLE_PLACE = "27";
@@ -54,7 +58,8 @@ beforeEach(() => {
   scheduleReply = () => Response.json({ errorCode: { code: "OK" }, data: { list: DAYS } });
   attendanceReply = () => Response.json({ errorCode: { code: "OK" }, data: { info: BOOK } });
   resetLoginFails();
-  resetTimetable();
+  timetableFile = join(await mkdtemp(join(tmpdir(), "timetable-")), "data", "timetable.json");
+  await loadTimetable(timetableFile);
   intranetReplies(({ userPw }) => userPw === "right"
     ? Response.json({ errorCode: { code: "LOGIN_SUCCESS" }, data: { user: { accessToken: "tok", ...TEACHER } } })
     : Response.json({ errorCode: { code: "PASSWORD_MISMATCH", message: "비밀번호가 틀렸습니다." } }, { status: 400 }));
@@ -172,6 +177,25 @@ test("받은 지 하루가 안 됐으면 다시 받지 않는다", async () => {
   await loginAndSync();
   assert.equal(calls.filter(c => c.url.endsWith(SCHEDULE_PATH)).length, 0);
   assert.equal(calls.at(-1).url, "https://intranet.test/api/auth/logout");
+});
+
+test("받은 시간표를 파일에 남겨 서버를 다시 켜도 다시 받지 않고 비로그인 시간표를 준다", async () => {
+  await loginAndSync();
+  assert.equal(JSON.parse(await readFile(timetableFile, "utf8")).classes[0].id, 1);
+  await loadTimetable(timetableFile);
+  calls = [];
+  const res = await timetable();
+  assert.equal(res.status, 200);
+  assert.deepEqual((await res.json()).classes.map(k => k.id), [1]);
+  await loginAndSync();
+  assert.equal(calls.filter(c => c.url.endsWith(SCHEDULE_PATH)).length, 0);
+});
+
+test("저장 파일이 깨졌으면 없는 것으로 보고 503", async () => {
+  await loginAndSync();
+  await writeFile(timetableFile, "not json");
+  await loadTimetable(timetableFile);
+  assert.equal((await timetable()).status, 503);
 });
 
 test("시간표 권한이 없는 계정이면 저장본을 바꾸지 않고 로그아웃한다", async () => {
