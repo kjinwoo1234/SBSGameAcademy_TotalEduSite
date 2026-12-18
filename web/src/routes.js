@@ -21,8 +21,10 @@ export const ROUTES = {
 const CLASS_PAGE_NAMES = [PageName.CLASS_HOME, ...CLASS_TABS];
 export const isClassPage = page => CLASS_PAGE_NAMES.includes(page);
 
+export const lessonListPage = role => role ? PageName.LANDING : PageName.HOME;
+
 export function accessiblePages(role) {
-  if (!role) return [PageName.LANDING];
+  if (!role) return [PageName.HOME];
   const memberPages = Object.keys(ROUTES[role]).filter(p => !DASH_ROLES.includes(role) || !isClassPage(p));
   return [...memberPages, PageName.LANDING];
 }

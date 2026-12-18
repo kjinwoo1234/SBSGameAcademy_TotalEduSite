@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
 import { api } from "../../api.js";
-import { isoDateLabel } from "../../data.js";
+import { isoDateLabel, myClasses } from "../../data.js";
 import lessonCover from "../../assets/lesson-cover.webp";
 import { fetchedLabel, inLesson, nextSession, runsOn, sessionDay } from "../../timetable.js";
 import { Empty, Kpi, LessonStatus } from "../../ui.jsx";
-import { useModal } from "../../state/modal.jsx";
+import { PageName } from "../../pageName.js";
 import { useNav } from "../../state/nav.jsx";
 import { useData } from "../../state/data.jsx";
 
@@ -27,13 +27,15 @@ function LandingHero({ lessons, now }) {
 const OPEN_KEYS = ["Enter", " "];
 
 function LessonCard({ lesson, now }) {
-  const { setModal } = useModal();
+  const { db, me } = useData();
+  const { setRoute, openClass } = useNav();
   const liveNow = inLesson(lesson, now);
   const next = nextSession(lesson, now);
-  const open = () => setModal({ kind: "lesson", lesson });
+  const course = me && myClasses(db).find(c => c.lessonId === lesson.id);
+  const open = () => course ? openClass(course.id) : setRoute({ page: PageName.LESSON, lesson });
   const onKey = e => { if (!OPEN_KEYS.includes(e.key)) return; e.preventDefault(); open(); };
   return (
-    <div className={`card ccard link ${liveNow ? "on" : ""}`} role="button" tabIndex={0} aria-haspopup="dialog" onClick={open} onKeyDown={onKey}>
+    <div className={`card ccard link ${liveNow ? "on" : ""}`} role="button" tabIndex={0} onClick={open} onKeyDown={onKey}>
       <div className="row sp">
         <LessonStatus lesson={lesson} now={now} />
         <span className="meta">{lesson.classroom}</span>

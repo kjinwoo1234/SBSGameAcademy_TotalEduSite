@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { accessiblePages, classSubPages } from "./routes.js";
+import { accessiblePages, classSubPages, lessonListPage } from "./routes.js";
 
 describe("accessiblePages", () => {
-  it("로그인 전에는 수업만 보인다", () => {
-    expect(accessiblePages(undefined)).toEqual(["수업"]);
+  it("로그인 전에는 홈만 보인다", () => {
+    expect(accessiblePages(undefined)).toEqual(["홈"]);
   });
   it("로그인 뒤에도 수업이 맨 끝에 보인다", () => {
     expect(accessiblePages("hq")).toEqual(["홈", "수업"]);
@@ -22,5 +22,12 @@ describe("classSubPages", () => {
   it("지점과 멘토는 하위 메뉴가 없다", () => {
     expect(classSubPages("branch")).toEqual([]);
     expect(classSubPages("mentor")).toEqual([]);
+  });
+});
+
+describe("lessonListPage", () => {
+  it("로그인 전에는 홈에서, 로그인 뒤에는 수업 탭에서 수업 목록을 본다", () => {
+    expect(lessonListPage(undefined)).toBe("홈");
+    expect(lessonListPage("teacher")).toBe("수업");
   });
 });

@@ -1,17 +1,25 @@
 import { findCourse, myClasses } from "../data.js";
-import { isClassPage, ROUTES } from "../routes.js";
+import { isClassPage, lessonListPage, ROUTES } from "../routes.js";
 import { PageName } from "../pageName.js";
 import { Header } from "./Header.jsx";
 import { Stage } from "./Stage.jsx";
 import { LandingPage } from "../pages/landing/Landing.jsx";
 import { LoginPage } from "../pages/landing/Login.jsx";
+import { LessonPage } from "../pages/landing/LessonPage.jsx";
 import { useData } from "../state/data.jsx";
 import { useNav } from "../state/nav.jsx";
+
+const PUBLIC_PAGES = [PageName.LANDING, PageName.LESSON];
 
 export function Screen() {
   const { me } = useData();
   const { route } = useNav();
-  return me && route.page !== PageName.LANDING ? <MemberScreen /> : <PublicScreen />;
+  return me && !PUBLIC_PAGES.includes(route.page) ? <MemberScreen /> : <PublicScreen />;
+}
+
+function PublicBody({ route, login }) {
+  if (login) return <LoginPage />;
+  return route.page === PageName.LESSON && route.lesson ? <LessonPage lesson={route.lesson} /> : <LandingPage />;
 }
 
 function PublicScreen() {
@@ -20,8 +28,8 @@ function PublicScreen() {
   const login = !me && route.page === PageName.LOGIN;
   return (
     <>
-      <Header page={login ? PageName.LOGIN : PageName.LANDING} />
-      {login ? <LoginPage /> : <LandingPage />}
+      <Header page={login ? PageName.LOGIN : lessonListPage(me?.role)} />
+      <PublicBody route={route} login={login} />
     </>
   );
 }
