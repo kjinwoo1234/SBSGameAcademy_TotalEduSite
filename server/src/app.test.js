@@ -5,11 +5,18 @@ import { app, resetLoginFails, resetTimetable, timetableSyncDone } from "./app.j
 const post = body => app.request("/api/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 
 const TEACHER = { name: "강사1", placeNo: "27", placeName: "게임대전", instructorYn: "Y", mentorYn: "N" };
-const SCHEDULE_PATH = "/api/op/b08/b0801-readonly/period/schedule";
-const CLASS = {
-  subject_short_name: "문예창작5", classroom_name: "비대면&#40;통합&#41;", start_date: "2026-11-19", end_date: "2026-12-15",
-  class_day_type_name: "화목", start_time: "20:00", end_time: "22:00", teacher_name: "외부강사", use_yn: "Y", class_cancellation_yn: "N",
+const SCHEDULE_PATH = "/api/op/b08/b0801/classtime/daily/list";
+const DAY = {
+  class_time_no: 1, subject_short_name: "게임그래픽&#40;3H&#41;", classroom_name: "A", start_date: "2026-12-15", end_date: "2027-01-08",
+  class_day_type_name: "화목/화목금", start_time: "15:00", end_time: "18:00", teacher_name: "강사1", add_teacher_name: "", class_cancellation_yn: "N",
+  student_counts: 12,
 };
+const DAYS = [
+  { ...DAY, lecture_date: "2027-01-08" },
+  { ...DAY, lecture_date: "2027-01-07" },
+  { ...DAY, lecture_date: "2027-01-05", start_time: "16:00" },
+  { ...DAY, lecture_date: "2027-01-06", class_cancellation_yn: "Y" },
+];
 const realFetch = globalThis.fetch;
 let calls;
 let scheduleReply;
@@ -33,7 +40,7 @@ beforeEach(() => {
   process.env.TIMETABLE_SITE_CODE = "02";
   process.env.TIMETABLE_PLACE = "27";
   calls = [];
-  scheduleReply = () => Response.json({ errorCode: { code: "OK" }, data: { list: [CLASS, { ...CLASS, class_cancellation_yn: "Y" }] } });
+  scheduleReply = () => Response.json({ errorCode: { code: "OK" }, data: { list: DAYS } });
   resetLoginFails();
   resetTimetable();
   intranetReplies(({ userPw }) => userPw === "right"
@@ -60,7 +67,7 @@ test("아무도 로그인하지 않았으면 시간표는 503", async () => {
   assert.equal((await timetable()).status, 503);
 });
 
-test("로그인한 계정의 토큰으로 시간표를 받아 강사 이름 없이 비로그인 조회에 돌려준다", async () => {
+test("로그인한 계정의 토큰으로 날짜별 시간표를 받아 반마다 실제 수업 날짜를 묶어 돌려준다", async () => {
   await loginAndSync();
   const schedule = calls.find(c => c.url.endsWith(SCHEDULE_PATH));
   assert.equal(schedule.init.headers.Authorization, "Bearer tok");
@@ -71,7 +78,14 @@ test("로그인한 계정의 토큰으로 시간표를 받아 강사 이름 없�
   assert.equal(res.status, 200);
   const { fetchedAt, classes } = await res.json();
   assert.ok(Date.parse(fetchedAt));
-  assert.deepEqual(classes, [{ subject: "문예창작5", classroom: "비대면(통합)", startDate: "2026-11-19", endDate: "2026-12-15", days: "화목", startTime: "20:00", endTime: "22:00" }]);
+  assert.deepEqual(classes, [{
+    id: 1, subject: "게임그래픽(3H)", classroom: "A", teacher: "강사1", startDate: "2026-12-15", endDate: "2027-01-08", days: "화목/화목금",
+    sessions: [
+      { date: "2027-01-05", startTime: "16:00", endTime: "18:00" },
+      { date: "2027-01-07", startTime: "15:00", endTime: "18:00" },
+      { date: "2027-01-08", startTime: "15:00", endTime: "18:00" },
+    ],
+  }]);
 });
 
 test("받은 지 하루가 안 됐으면 다시 받지 않는다", async () => {

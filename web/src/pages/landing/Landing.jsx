@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { api } from "../../api.js";
-import { isoDateLabel } from "../../data.js";
-import { fetchedLabel, inLesson, notStarted, runsOn } from "../../timetable.js";
+import { WEEK, fromIso, isoDateLabel, toIso } from "../../data.js";
+import { fetchedLabel, inLesson, nextSession, notStarted, runsOn } from "../../timetable.js";
 import { Empty, Kpi, RecTag, Tag } from "../../ui.jsx";
 import { useNav } from "../../state/nav.jsx";
 
@@ -9,7 +9,7 @@ function LandingHero({ lessons, now }) {
   return (
     <section className="stage hero">
       <div className="wrap stagein">
-        <div><h2>지금 수업 현황</h2><span className="meta">인트라넷 시간표에 있는 이 지점의 수업입니다. 수업 입장, 녹화본, 과제는 로그인 뒤에 볼 수 있습니다.</span></div>
+        <div><h2>지금 수업 현황</h2><span className="meta">인트라넷 시간표에 있는 이 지점의 앞으로 30일 수업입니다. 수업 입장, 녹화본, 과제는 로그인 뒤에 볼 수 있습니다.</span></div>
         <div className="kpis">
           <Kpi label="수업" value={lessons.length} sub="개" />
           <div className="kpi live"><small>지금 수업 중</small><b className="num">{lessons.filter(l => inLesson(l, now)).length}</b><em>개</em></div>
@@ -26,22 +26,23 @@ function LessonStatus({ lesson, now }) {
   return notStarted(lesson, now) ? <Tag>개강 예정</Tag> : <Tag kind="ok">진행 중</Tag>;
 }
 
+const sessionDay = (session, now) => session.date === toIso(now) ? "오늘" : `${isoDateLabel(session.date)}(${WEEK[fromIso(session.date).getDay()]})`;
+
 function LessonCard({ lesson, now }) {
   const liveNow = inLesson(lesson, now);
+  const next = nextSession(lesson, now);
   return (
     <div className={`card ccard ${liveNow ? "on" : ""}`}>
       <div className="row sp">
         <LessonStatus lesson={lesson} now={now} />
         <span className="meta">{lesson.classroom}</span>
       </div>
-      <h3>{lesson.subject}</h3>
-      <div className="next"><b>{lesson.days}</b> · {lesson.startTime}~{lesson.endTime}</div>
+      <div><h3>{lesson.subject}</h3><span className="meta">강사 {lesson.teacher || "미정"} · {lesson.days}</span></div>
+      <div className="next">{next ? <><b>{liveNow ? "지금" : sessionDay(next, now)}</b> · {next.startTime}~{next.endTime}</> : "남은 수업이 없습니다."}</div>
       <span className="meta">{isoDateLabel(lesson.startDate)} ~ {isoDateLabel(lesson.endDate)}</span>
     </div>
   );
 }
-
-const lessonKey = l => [l.subject, l.classroom, l.days, l.startTime, l.startDate].join("|");
 
 export function LandingPage() {
   const { route, setRoute } = useNav();
@@ -57,7 +58,7 @@ export function LandingPage() {
   const list = lessons.filter(filters[route.filter]);
   const emptyText = err || (!timetable ? "시간표를 불러오는 중입니다" : `${route.filter} 조건에 맞는 수업이 없습니다`);
   const body = list.length
-    ? <div className="grid">{list.map(l => <LessonCard key={lessonKey(l)} lesson={l} now={now} />)}</div>
+    ? <div className="grid">{list.map(l => <LessonCard key={l.id} lesson={l} now={now} />)}</div>
     : <Empty>{emptyText}</Empty>;
   return (
     <>

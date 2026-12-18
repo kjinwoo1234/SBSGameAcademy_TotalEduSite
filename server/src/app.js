@@ -5,7 +5,7 @@ const MAX_LOGIN_BODY_BYTES = 10_000;  // 아이디·비밀번호만 오므로 �
 const HTTP = { BAD_REQUEST: 400, UNAUTHORIZED: 401, NOT_FOUND: 404, TOO_LARGE: 413, TOO_MANY: 429, SERVER_ERROR: 500, BAD_GATEWAY: 502, UNAVAILABLE: 503 };
 const INTRANET_LOGIN_PATH = "/api/auth/login";
 const INTRANET_LOGOUT_PATH = "/api/auth/logout";
-const INTRANET_SCHEDULE_PATH = "/api/op/b08/b0801-readonly/period/schedule";  // 인트라넷 「시간표 전체 조회(읽기)」 화면이 부르는 API
+const INTRANET_DAILY_PATH = "/api/op/b08/b0801/classtime/daily/list";  // 반마다 실제로 수업하는 날짜를 하루 한 줄씩 준다. 월수금/월수 반의 금요일이 격주 규칙과 다를 수 있어 요일 대신 이것을 쓴다
 const TIMETABLE_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 const TIMETABLE_DAYS = 30;
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
@@ -48,16 +48,12 @@ const decodeEntities = s => String(s ?? "").replace(/&#(\d+);/g, (_, n) => Strin
 
 async function fetchTimetable(auth) {
   const now = Date.now();
-  const res = await intranet(INTRANET_SCHEDULE_PATH, {
+  const res = await intranet(INTRANET_DAILY_PATH, {
     siteCode: process.env.TIMETABLE_SITE_CODE,
     place: process.env.TIMETABLE_PLACE,
     placeNo: process.env.TIMETABLE_PLACE,
     stDate: academyDate(now),
     edDate: academyDate(now + TIMETABLE_DAYS * MS_PER_DAY),
-    weekendYn: "N",
-    view: "custom",
-    daySelect: "ALL",
-    includeOngoing: "N",
   }, auth);
   const body = await res.json().catch(() => ({}));
   const list = body?.data?.list;
@@ -65,17 +61,22 @@ async function fetchTimetable(auth) {
     console.log(new Date().toISOString(), "시간표를 받지 못했습니다:", res.status, body?.errorCode?.code);
     return;
   }
-  // 강사 이름·수강 인원 같은 내부 정보는 비로그인 화면에 내보내지 않는다
-  const classes = list.filter(c => c.use_yn !== "N" && c.class_cancellation_yn !== "Y").map(c => ({
-    subject: decodeEntities(c.subject_short_name),
-    classroom: decodeEntities(c.classroom_name),
-    startDate: c.start_date,
-    endDate: c.end_date,
-    days: c.class_day_type_name,
-    startTime: c.start_time,
-    endTime: c.end_time,
-  }));
-  timetable = { fetchedAt: new Date(now).toISOString(), classes };
+  // 수강 인원 같은 내부 정보는 비로그인 화면에 내보내지 않는다
+  const byClass = new Map();
+  for (const row of list.filter(r => r.class_cancellation_yn !== "Y").sort((a, b) => a.lecture_date.localeCompare(b.lecture_date))) {
+    if (!byClass.has(row.class_time_no)) byClass.set(row.class_time_no, {
+      id: row.class_time_no,
+      subject: decodeEntities(row.subject_short_name),
+      classroom: decodeEntities(row.classroom_name),
+      teacher: [row.teacher_name, row.add_teacher_name].filter(Boolean).join(", "),
+      startDate: row.start_date,
+      endDate: row.end_date,
+      days: row.class_day_type_name,
+      sessions: [],
+    });
+    byClass.get(row.class_time_no).sessions.push({ date: row.lecture_date, startTime: row.start_time, endTime: row.end_time });
+  }
+  timetable = { fetchedAt: new Date(now).toISOString(), classes: [...byClass.values()] };
 }
 
 async function syncTimetableThenLogout(auth) {

@@ -1,27 +1,41 @@
 import { describe, expect, test } from "vitest";
-import { inLesson, notStarted, runsOn } from "./timetable.js";
+import { inLesson, nextSession, notStarted, runsOn } from "./timetable.js";
 
-const LESSON = { subject: "게임UI4", classroom: "C", startDate: "2026-11-26", endDate: "2026-12-24", days: "화목", startTime: "18:00", endTime: "20:00" };
+const LESSON = {
+  subject: "게임그래픽(3H)", classroom: "A", teacher: "강사1", startDate: "2026-12-15", endDate: "2027-01-08", days: "화목/화목금",
+  sessions: [
+    { date: "2026-12-17", startTime: "15:00", endTime: "18:00" },
+    { date: "2026-12-22", startTime: "15:00", endTime: "18:00" },
+    { date: "2027-01-08", startTime: "16:00", endTime: "18:00" },
+  ],
+};
 
 describe("runsOn", () => {
   test.each([
-    ["기간 안의 목요일", new Date(2026, 11, 17), true],
-    ["기간 안의 금요일", new Date(2026, 11, 18), false],
-    ["기간이 끝난 뒤의 화요일", new Date(2026, 11, 29), false],
-    ["첫날", new Date(2026, 10, 26), true],
+    ["수업이 잡힌 목요일", new Date(2026, 11, 17), true],
+    ["요일 규칙상 금요일이지만 수업이 없는 날", new Date(2026, 11, 18), false],
+    ["수업이 잡힌 금요일", new Date(2027, 0, 8), true],
   ])("%s", (_, d, expected) => expect(runsOn(LESSON, d)).toBe(expected));
 });
 
 test("첫날 전이면 개강 전, 첫날부터는 아니다", () => {
-  expect(notStarted(LESSON, new Date(2026, 10, 25))).toBe(true);
-  expect(notStarted(LESSON, new Date(2026, 10, 26))).toBe(false);
+  expect(notStarted(LESSON, new Date(2026, 11, 14))).toBe(true);
+  expect(notStarted(LESSON, new Date(2026, 11, 15))).toBe(false);
 });
 
 describe("inLesson", () => {
   test.each([
-    ["시작 시각", new Date(2026, 11, 17, 18, 0), true],
-    ["끝나는 시각", new Date(2026, 11, 17, 20, 0), false],
-    ["시작 전", new Date(2026, 11, 17, 17, 59), false],
-    ["수업 없는 날 같은 시각", new Date(2026, 11, 18, 19, 0), false],
+    ["시작 시각", new Date(2026, 11, 17, 15, 0), true],
+    ["끝나는 시각", new Date(2026, 11, 17, 18, 0), false],
+    ["그날만 늦게 시작하는 수업의 원래 시작 시각", new Date(2027, 0, 8, 15, 0), false],
+    ["수업 없는 날 같은 시각", new Date(2026, 11, 18, 16, 0), false],
   ])("%s", (_, d, expected) => expect(inLesson(LESSON, d)).toBe(expected));
+});
+
+describe("nextSession", () => {
+  test.each([
+    ["수업 중이면 오늘 수업", new Date(2026, 11, 17, 16, 0), "2026-12-17"],
+    ["오늘 수업이 끝났으면 다음 수업", new Date(2026, 11, 17, 18, 0), "2026-12-22"],
+    ["마지막 수업이 끝났으면 없음", new Date(2027, 0, 8, 19, 0), undefined],
+  ])("%s", (_, d, expected) => expect(nextSession(LESSON, d)?.date).toBe(expected));
 });
