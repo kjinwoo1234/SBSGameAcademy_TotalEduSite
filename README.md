@@ -5,7 +5,7 @@ SBS게임아카데미 16개 지점이 각자 반을 운영하면서 출결, 과�
 
 ## 문서
 
-[_documentation](_documentation/README.md) 에서 제안서, 기획서를 비롯한 각종 문서의 링크를 확인할 수 있습니다.
+기획서는 [_documentation](_documentation/README.md) 에 둡니다.
 
 ## 폴더
 
@@ -15,7 +15,7 @@ SBS게임아카데미 16개 지점이 각자 반을 운영하면서 출결, 과�
 | [server](server/README.md) | 백엔드 |
 | [_documentation](_documentation/README.md) | 문서 목차 |
 
-`package.json` 의 npm workspaces로 폴더들을 묶습니다.
+`package.json` 의 npm workspaces로 `web` 과 `server` 를 묶습니다.
 
 ## 개발
 
