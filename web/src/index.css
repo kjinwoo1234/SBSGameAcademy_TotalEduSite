@@ -14,6 +14,7 @@ a { color:var(--mintd); cursor:pointer; }
 .end { justify-content:flex-end; }
 .at-top { align-items:flex-start; }
 .no-grow { flex:0 0 auto; }
+.cell-input { width:100%; }
 .ink { color:var(--ink); }
 .addform { margin-bottom:12px; }
 .req-changes { margin:6px 0; }

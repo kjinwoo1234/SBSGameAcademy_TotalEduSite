@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { accessiblePages, classSubPages, lessonListPage } from "./routes.js";
+import { accessiblePages, classSubPages, lessonListPage, PUBLIC_CLASS_TABS } from "./routes.js";
 
 describe("accessiblePages", () => {
   it("로그인 전에는 홈만 보인다", () => {
@@ -30,5 +30,11 @@ describe("lessonListPage", () => {
   it("로그인 전에는 홈에서, 로그인 뒤에는 수업 탭에서 수업 목록을 본다", () => {
     expect(lessonListPage(undefined)).toBe("홈");
     expect(lessonListPage("teacher")).toBe("수업");
+  });
+});
+
+describe("PUBLIC_CLASS_TABS", () => {
+  it("담당 수업이 아닌 수업 페이지는 출결 없이 반 탭을 보여 준다", () => {
+    expect(PUBLIC_CLASS_TABS).toEqual(["수업 홈", "커리큘럼", "공지", "과제", "질문", "녹화본"]);
   });
 });

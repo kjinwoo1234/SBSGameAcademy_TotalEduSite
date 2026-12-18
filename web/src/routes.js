@@ -21,6 +21,7 @@ export const ROUTES = {
 };
 
 const CLASS_PAGE_NAMES = [PageName.CLASS_HOME, ...CLASS_TABS];
+export const PUBLIC_CLASS_TABS = [PageName.CLASS_HOME, ...CLASS_TABS.filter(t => t !== PageName.ATTENDANCE)];
 export const isClassPage = page => CLASS_PAGE_NAMES.includes(page);
 
 export const lessonListPage = role => role ? PageName.LANDING : PageName.HOME;

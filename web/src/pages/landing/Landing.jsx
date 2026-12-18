@@ -32,7 +32,7 @@ function LessonCard({ lesson, now }) {
   const liveNow = inLesson(lesson, now);
   const next = nextSession(lesson, now);
   const course = me && myClasses(db).find(c => c.lessonId === lesson.id);
-  const open = () => course ? openClass(course.id) : setRoute({ page: PageName.LESSON, lesson });
+  const open = () => course ? openClass(course.id) : setRoute({ page: PageName.LESSON, lesson, lessonTab: PageName.CLASS_HOME });
   const onKey = e => { if (!OPEN_KEYS.includes(e.key)) return; e.preventDefault(); open(); };
   return (
     <div className={`card ccard link ${liveNow ? "on" : ""}`} role="button" tabIndex={0} onClick={open} onKeyDown={onKey}>

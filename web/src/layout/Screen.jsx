@@ -19,7 +19,7 @@ export function Screen() {
 
 function PublicBody({ route, login }) {
   if (login) return <LoginPage />;
-  return route.page === PageName.LESSON && route.lesson ? <LessonPage lesson={route.lesson} /> : <LandingPage />;
+  return route.page === PageName.LESSON && route.lesson ? <LessonPage lesson={route.lesson} tab={route.lessonTab} /> : <LandingPage />;
 }
 
 function PublicScreen() {

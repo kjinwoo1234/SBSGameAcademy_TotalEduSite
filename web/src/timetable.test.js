@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { inLesson, nextSession, notStarted, runsOn, sessionState } from "./timetable.js";
+import { inLesson, lessonCourse, nextSession, notStarted, runsOn, sessionState } from "./timetable.js";
 
 const LESSON = {
   subject: "게임그래픽(3H)", classroom: "A", teacher: "강사1", startDate: "2026-12-15", endDate: "2027-01-08", days: "화목/화목금",
@@ -49,4 +49,18 @@ describe("sessionState", () => {
     ["끝나는 시각부터 끝남", new Date(2026, 11, 17, 18, 0), "done"],
     ["다음날이면 끝남", new Date(2026, 11, 18, 9, 0), "done"],
   ])("%s", (_, d, expected) => expect(sessionState(first, d)).toBe(expected));
+});
+
+describe("lessonCourse", () => {
+  test("시간표 수업을 반 페이지가 쓰는 회차 목록으로 바꾼다", () => {
+    const course = lessonCourse(LESSON, new Date(2026, 11, 17, 16, 0));
+    expect(course.name).toBe("게임그래픽(3H)");
+    expect(course.teacher).toBe("강사1");
+    expect(course.total).toBe(3);
+    expect(course.sessions.map(s => [s.no, s.date, s.status])).toEqual([[1, "12/17", "수업 중"], [2, "12/22", "예정"], [3, "01/08", "예정"]]);
+  });
+  test("끝난 회차는 완료로 센다", () => {
+    const course = lessonCourse(LESSON, new Date(2026, 11, 22, 19, 0));
+    expect(course.sessions.map(s => s.status)).toEqual(["완료", "완료", "예정"]);
+  });
 });
