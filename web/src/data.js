@@ -22,6 +22,10 @@ function makeClass({ name, teacher, days, dates }) {
 }
 export const emptyDb = () => ({ user: null, accounts: [], classes: [], classRequests: [], requests: [] });
 export const signOut = db => { db.user = null; };
+export const signIn = (db, { id, name, role }) => {
+  db.accounts = [...db.accounts.filter(a => a.id !== id), { id, name, role }];
+  db.user = id;
+};
 export const markAtt = (session, names, state) => { for (const name of names) session.att[name] = state; };
 export const currentUser = db => db.accounts.find(a => a.id === db.user);
 export const findCourse = (db, id) => db.classes.find(course => course.id === id);

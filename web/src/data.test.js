@@ -1,5 +1,16 @@
 import { describe, expect, test } from "vitest";
-import { daysLabel, durationText, hourMin, isoDateLabel, parseHourMin, timerText } from "./data.js";
+import { currentUser, daysLabel, durationText, emptyDb, hourMin, isoDateLabel, parseHourMin, signIn, signOut, timerText } from "./data.js";
+
+describe("signIn", () => {
+  test("서버가 준 계정으로 로그인하고, 다시 로그인해도 계정이 하나만 남는다", () => {
+    const db = emptyDb();
+    signIn(db, { id: "t1", name: "강사1", role: "teacher", place: { no: "27", name: "게임대전" } });
+    signOut(db);
+    signIn(db, { id: "t1", name: "강사1", role: "teacher" });
+    expect(currentUser(db)).toEqual({ id: "t1", name: "강사1", role: "teacher" });
+    expect(db.accounts).toHaveLength(1);
+  });
+});
 
 describe("parseHm", () => {
   test.each([

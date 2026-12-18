@@ -1,8 +1,15 @@
 import { useState } from "react";
 import { api } from "../../api.js";
-import { ROLE_NAME } from "../../data.js";
+import { signIn } from "../../data.js";
+import { PageName } from "../../pageName.js";
+import { useData } from "../../state/data.jsx";
+import { useNav } from "../../state/nav.jsx";
+
+const RND_ROLES = ["teacher"];
 
 export function LoginPage() {
+  const { db, refresh } = useData();
+  const { goTo } = useNav();
   const [id, setId] = useState("");
   const [pw, setPw] = useState("");
   const [busy, setBusy] = useState(false);
@@ -15,7 +22,10 @@ export function LoginPage() {
     setBusy(true);
     try {
       const res = await api("login", { id: id.trim(), pw });
-      setErr(`인트라넷 로그인 성공: ${res.name} · ${ROLE_NAME[res.role]} · ${res.place.name}`);
+      if (!RND_ROLES.includes(res.role)) return setErr("지금은 강사 계정만 이용할 수 있습니다.");
+      signIn(db, res);
+      goTo(PageName.HOME);
+      refresh();
     } catch (error) {
       setErr(error.message);
     } finally {
