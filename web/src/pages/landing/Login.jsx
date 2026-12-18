@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { api } from "../../api.js";
+import { ROLE_NAME } from "../../data.js";
 
 export function LoginPage() {
   const [id, setId] = useState("");
@@ -14,7 +15,7 @@ export function LoginPage() {
     setBusy(true);
     try {
       const res = await api("login", { id: id.trim(), pw });
-      setErr(`서버가 받았습니다: ${res.id}`);
+      setErr(`인트라넷 로그인 성공: ${res.name} · ${ROLE_NAME[res.role]} · ${res.place.name}`);
     } catch (error) {
       setErr(error.message);
     } finally {
