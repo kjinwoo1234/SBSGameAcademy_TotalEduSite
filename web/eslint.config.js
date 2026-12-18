@@ -64,6 +64,10 @@ export default [
       }],
       '@stylistic/indent': ['error', 2],
       'local/no-comments': 'error',
+      'no-restricted-syntax': ['error', {
+        selector: "CallExpression[callee.name='useEffect'] > ArrowFunctionExpression[body.type!='BlockStatement']",
+        message: 'useEffect 함수는 중괄호로 감싸 아무것도 돌려주지 않게 합니다. scrollTo처럼 Promise를 돌려주는 호출이 정리 함수로 넘어가면 화면이 깨집니다.',
+      }],
     },
   },
 ];

@@ -57,6 +57,7 @@ describe("lessonCourse", () => {
     expect(course.name).toBe("게임그래픽(3H)");
     expect(course.teacher).toBe("강사1");
     expect(course.total).toBe(3);
+    expect(course.students).toBeUndefined();
     expect(course.sessions.map(s => [s.no, s.date, s.status])).toEqual([[1, "12/17", "수업 중"], [2, "12/22", "예정"], [3, "01/08", "예정"]]);
   });
   test("끝난 회차는 완료로 센다", () => {

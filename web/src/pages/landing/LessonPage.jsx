@@ -35,7 +35,7 @@ const TAB_BODY = { [PageName.CLASS_HOME]: LessonHome, [PageName.CURRICULUM]: Les
 
 export function LessonPage({ lesson, tab }) {
   const { setRoute } = useNav();
-  useEffect(() => window.scrollTo(0, 0), [lesson]);
+  useEffect(() => { window.scrollTo(0, 0); }, [lesson]);
   const now = new Date(), course = lessonCourse(lesson, now);
   const Body = TAB_BODY[tab] ?? MembersOnly;
   return (

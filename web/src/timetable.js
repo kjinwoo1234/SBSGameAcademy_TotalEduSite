@@ -19,6 +19,6 @@ export const sessionDay = (session, d) => session.date === toIso(d) ? "오늘" :
 export const fetchedLabel = iso => { const d = new Date(iso); return `${d.getMonth() + 1}/${d.getDate()} ${hourMin(d)}`; };
 const COURSE_STATUS = { done: "완료", live: "수업 중", upcoming: "예정" };
 export const lessonCourse = (lesson, d) => ({
-  id: lesson.id, name: lesson.subject, teacher: lesson.teacher, days: lesson.days, total: lesson.sessions.length, students: [],
+  id: lesson.id, name: lesson.subject, teacher: lesson.teacher, days: lesson.days, total: lesson.sessions.length,
   sessions: lesson.sessions.map((s, i) => ({ no: i + 1, date: isoDateLabel(s.date), topic: "", status: COURSE_STATUS[sessionState(s, d)], rec: "예정", att: {} })),
 });

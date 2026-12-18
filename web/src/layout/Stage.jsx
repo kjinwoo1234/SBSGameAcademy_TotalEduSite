@@ -27,7 +27,7 @@ export function Stage({ course, page, tabs, onTab }) {
               {mine.map(option => <option key={option.id} value={option.id}>{option.name}</option>)}
             </select>
             : <h3>{course.name}</h3>}
-          <span className="meta">강사 {course.teacher || "미정"} · {course.days} · 수강생 {course.students.length}명</span>
+          <span className="meta">강사 {course.teacher || "미정"} · {course.days}{course.students && ` · 수강생 ${course.students.length}명`}</span>
         </div>
         <div className="meta">진도 <b className="num stage-count">{finished}</b> / {course.total}회차</div>
       </div>
