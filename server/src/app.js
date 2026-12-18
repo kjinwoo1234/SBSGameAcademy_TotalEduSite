@@ -2,9 +2,14 @@ import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 
 const MAX_LOGIN_BODY_BYTES = 10_000;  // 아이디·비밀번호만 오므로 이보다 크면 거절한다
-const HTTP = { BAD_REQUEST: 400, UNAUTHORIZED: 401, NOT_FOUND: 404, TOO_LARGE: 413, TOO_MANY: 429, SERVER_ERROR: 500, BAD_GATEWAY: 502 };
+const HTTP = { BAD_REQUEST: 400, UNAUTHORIZED: 401, NOT_FOUND: 404, TOO_LARGE: 413, TOO_MANY: 429, SERVER_ERROR: 500, BAD_GATEWAY: 502, UNAVAILABLE: 503 };
 const INTRANET_LOGIN_PATH = "/api/auth/login";
 const INTRANET_LOGOUT_PATH = "/api/auth/logout";
+const INTRANET_SCHEDULE_PATH = "/api/op/b08/b0801-readonly/period/schedule";  // 인트라넷 「시간표 전체 조회(읽기)」 화면이 부르는 API
+const TIMETABLE_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+const TIMETABLE_DAYS = 30;
+const MS_PER_DAY = 24 * 60 * 60 * 1000;
+const ACADEMY_TIME_ZONE = "Asia/Seoul";
 const INTRANET_SUCCESS_CODES = ["LOGIN_SUCCESS", "OK"];
 const INTRANET_TIMEOUT_MS = 10_000;
 const MAX_FAILS_PER_ID = 3;  // 인트라넷 계정이 잠기기 전에 여기서 먼저 막는다
@@ -31,7 +36,60 @@ const intranet = (path, body, headers = {}) => fetch(process.env.INTRANET_URL + 
   signal: AbortSignal.timeout(INTRANET_TIMEOUT_MS),
 });
 
-// 인트라넷 로그인 API로 아이디·비밀번호를 확인하고 바로 로그아웃한다. 비밀번호는 저장하거나 로그에 남기지 않는다
+// 비로그인 화면에 보여 줄 시간표. 누군가 로그인할 때 하루가 지났으면 그 계정의 토큰으로 다시 받는다. 메모리에만 두므로 서버를 다시 켜면 비어 있다
+let timetable = null;  // { fetchedAt, classes }
+let timetableSync = null;
+
+export const resetTimetable = () => { timetable = null; timetableSync = null; };
+export const timetableSyncDone = () => timetableSync;
+
+const academyDate = ms => new Date(ms).toLocaleDateString("sv-SE", { timeZone: ACADEMY_TIME_ZONE });
+const decodeEntities = s => String(s ?? "").replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n)));
+
+async function fetchTimetable(auth) {
+  const now = Date.now();
+  const res = await intranet(INTRANET_SCHEDULE_PATH, {
+    siteCode: process.env.TIMETABLE_SITE_CODE,
+    place: process.env.TIMETABLE_PLACE,
+    placeNo: process.env.TIMETABLE_PLACE,
+    stDate: academyDate(now),
+    edDate: academyDate(now + TIMETABLE_DAYS * MS_PER_DAY),
+    weekendYn: "N",
+    view: "custom",
+    daySelect: "ALL",
+    includeOngoing: "N",
+  }, auth);
+  const body = await res.json().catch(() => ({}));
+  const list = body?.data?.list;
+  if (!INTRANET_SUCCESS_CODES.includes(body?.errorCode?.code) || !Array.isArray(list)) {
+    console.log(new Date().toISOString(), "시간표를 받지 못했습니다:", res.status, body?.errorCode?.code);
+    return;
+  }
+  // 강사 이름·수강 인원 같은 내부 정보는 비로그인 화면에 내보내지 않는다
+  const classes = list.filter(c => c.use_yn !== "N" && c.class_cancellation_yn !== "Y").map(c => ({
+    subject: decodeEntities(c.subject_short_name),
+    classroom: decodeEntities(c.classroom_name),
+    startDate: c.start_date,
+    endDate: c.end_date,
+    days: c.class_day_type_name,
+    startTime: c.start_time,
+    endTime: c.end_time,
+  }));
+  timetable = { fetchedAt: new Date(now).toISOString(), classes };
+}
+
+async function syncTimetableThenLogout(auth) {
+  try {
+    if (!timetable || Date.now() - Date.parse(timetable.fetchedAt) >= TIMETABLE_MAX_AGE_MS) await fetchTimetable(auth);
+  } catch (e) {
+    console.error(new Date().toISOString(), "시간표 받기 실패:", e.name);
+  } finally {
+    await intranet(INTRANET_LOGOUT_PATH, {}, auth).catch(() => {});
+  }
+}
+
+// 인트라넷 로그인 API로 아이디·비밀번호를 확인한다. 비밀번호는 저장하거나 로그에 남기지 않는다
+// 토큰은 로그인 응답을 늦추지 않도록 뒤에서 시간표를 받는 데 쓰고 바로 로그아웃한다. 받는 중이면 기다리지 않고 로그아웃한다
 async function intranetLogin(userId, userPw) {
   const res = await intranet(INTRANET_LOGIN_PATH, { userId, userPw });
   const body = await res.json().catch(() => ({}));
@@ -41,7 +99,11 @@ async function intranetLogin(userId, userPw) {
   }
 
   const { accessToken, ...user } = body?.data?.user ?? {};
-  if (accessToken) await intranet(INTRANET_LOGOUT_PATH, {}, { Authorization: `Bearer ${accessToken}` }).catch(() => {});
+  if (accessToken) {
+    const auth = { Authorization: `Bearer ${accessToken}` };
+    if (timetableSync) intranet(INTRANET_LOGOUT_PATH, {}, auth).catch(() => {});
+    else timetableSync = syncTimetableThenLogout(auth).finally(() => { timetableSync = null; });
+  }
   return { ok: true, user };
 }
 
@@ -85,6 +147,10 @@ app.post("/login", bodyLimit({ maxSize: MAX_LOGIN_BODY_BYTES, onError: tooLarge 
   const { name, placeNo, placeName } = result.user;
   return c.json({ id: user, name, role: siteRole(result.user), place: { no: placeNo, name: placeName } });
 });
+
+app.get("/timetable", c => timetable
+  ? c.json(timetable)
+  : c.json({ error: "시간표를 아직 가져오지 못했습니다." }, HTTP.UNAVAILABLE));
 
 app.notFound(c => c.json({ error: "없는 주소입니다." }, HTTP.NOT_FOUND));
 app.onError((e, c) => {

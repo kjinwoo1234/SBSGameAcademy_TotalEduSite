@@ -1,24 +1,41 @@
 import { test, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
-import { app, resetLoginFails } from "./app.js";
+import { app, resetLoginFails, resetTimetable, timetableSyncDone } from "./app.js";
 
 const post = body => app.request("/api/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 
 const TEACHER = { name: "강사1", placeNo: "27", placeName: "게임대전", instructorYn: "Y", mentorYn: "N" };
+const SCHEDULE_PATH = "/api/op/b08/b0801-readonly/period/schedule";
+const CLASS = {
+  subject_short_name: "문예창작5", classroom_name: "비대면&#40;통합&#41;", start_date: "2026-11-19", end_date: "2026-12-15",
+  class_day_type_name: "화목", start_time: "20:00", end_time: "22:00", teacher_name: "외부강사", use_yn: "Y", class_cancellation_yn: "N",
+};
 const realFetch = globalThis.fetch;
 let calls;
+let scheduleReply;
 const intranetReplies = reply => {
   globalThis.fetch = async (url, init) => {
     calls.push({ url, init });
     if (url.endsWith("/api/auth/logout")) return Response.json({ errorCode: { code: "OK" } });
+    if (url.endsWith(SCHEDULE_PATH)) return scheduleReply();
     return reply(JSON.parse(init.body));
   };
+};
+const timetable = () => app.request("/api/timetable");
+const loginAndSync = async () => {
+  const res = await post({ id: "stu1", pw: "right" });
+  await timetableSyncDone();
+  return res;
 };
 
 beforeEach(() => {
   process.env.INTRANET_URL = "https://intranet.test";
+  process.env.TIMETABLE_SITE_CODE = "02";
+  process.env.TIMETABLE_PLACE = "27";
   calls = [];
+  scheduleReply = () => Response.json({ errorCode: { code: "OK" }, data: { list: [CLASS, { ...CLASS, class_cancellation_yn: "Y" }] } });
   resetLoginFails();
+  resetTimetable();
   intranetReplies(({ userPw }) => userPw === "right"
     ? Response.json({ errorCode: { code: "LOGIN_SUCCESS" }, data: { user: { accessToken: "tok", ...TEACHER } } })
     : Response.json({ errorCode: { code: "PASSWORD_MISMATCH", message: "비밀번호가 틀렸습니다." } }, { status: 400 }));
@@ -27,14 +44,50 @@ afterEach(() => { globalThis.fetch = realFetch; });
 
 test("인트라넷 로그인이 성공하면 이름·역할·지점을 돌려주고 인트라넷에서 로그아웃한다", async () => {
   const res = await post({ id: " stu1 ", pw: "right" });
+  await timetableSyncDone();
   assert.equal(res.status, 200);
   assert.deepEqual(await res.json(), { id: "stu1", name: "강사1", role: "teacher", place: { no: "27", name: "게임대전" } });
   assert.equal(calls[0].url, "https://intranet.test/api/auth/login");
   assert.deepEqual(JSON.parse(calls[0].init.body), { userId: "stu1", userPw: "right" });
   assert.equal(calls[0].init.headers.Origin, "https://intranet.test");
   assert.match(calls[0].init.headers["User-Agent"], /^Mozilla\//);
-  assert.equal(calls[1].url, "https://intranet.test/api/auth/logout");
-  assert.equal(calls[1].init.headers.Authorization, "Bearer tok");
+  const logout = calls.at(-1);
+  assert.equal(logout.url, "https://intranet.test/api/auth/logout");
+  assert.equal(logout.init.headers.Authorization, "Bearer tok");
+});
+
+test("아무도 로그인하지 않았으면 시간표는 503", async () => {
+  assert.equal((await timetable()).status, 503);
+});
+
+test("로그인한 계정의 토큰으로 시간표를 받아 강사 이름 없이 비로그인 조회에 돌려준다", async () => {
+  await loginAndSync();
+  const schedule = calls.find(c => c.url.endsWith(SCHEDULE_PATH));
+  assert.equal(schedule.init.headers.Authorization, "Bearer tok");
+  assert.equal(JSON.parse(schedule.init.body).place, "27");
+  assert.ok(calls.indexOf(schedule) < calls.findIndex(c => c.url.endsWith("/api/auth/logout")));
+
+  const res = await timetable();
+  assert.equal(res.status, 200);
+  const { fetchedAt, classes } = await res.json();
+  assert.ok(Date.parse(fetchedAt));
+  assert.deepEqual(classes, [{ subject: "문예창작5", classroom: "비대면(통합)", startDate: "2026-11-19", endDate: "2026-12-15", days: "화목", startTime: "20:00", endTime: "22:00" }]);
+});
+
+test("받은 지 하루가 안 됐으면 다시 받지 않는다", async () => {
+  await loginAndSync();
+  calls = [];
+  await loginAndSync();
+  assert.equal(calls.filter(c => c.url.endsWith(SCHEDULE_PATH)).length, 0);
+  assert.equal(calls.at(-1).url, "https://intranet.test/api/auth/logout");
+});
+
+test("시간표 권한이 없는 계정이면 저장본을 바꾸지 않고 로그아웃한다", async () => {
+  scheduleReply = () => Response.json({ errorCode: { code: "FORBIDDEN" } }, { status: 403 });
+  const res = await loginAndSync();
+  assert.equal(res.status, 200);
+  assert.equal((await timetable()).status, 503);
+  assert.equal(calls.at(-1).url, "https://intranet.test/api/auth/logout");
 });
 
 test("인트라넷 로그인이 실패하면 인트라넷 메시지로 401", async () => {

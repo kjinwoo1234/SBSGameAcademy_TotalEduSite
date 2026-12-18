@@ -1,5 +1,5 @@
 export async function api(path, body) {
-  const res = await fetch("/api/" + path, {
+  const res = await fetch("/api/" + path, body === undefined ? undefined : {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
