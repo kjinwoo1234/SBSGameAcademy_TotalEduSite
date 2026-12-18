@@ -271,6 +271,27 @@ test("로그아웃하거나 12시간이 지나면 그 쿠키로는 저장할 수
   assert.equal((await saveTopic({ lesson: 1, date: "2027-01-05", topic: "가" }, second)).status, 401);
 });
 
+const me = cookie => app.request("/api/me", cookie ? { headers: { Cookie: cookie } } : undefined);
+
+test("세션 쿠키로 /api/me 를 부르면 로그인 때 받은 사용자와 출석부를 다시 준다", async () => {
+  const login = await loginAndSync();
+  const res = await me(sessionCookie(login));
+  assert.equal(res.status, 200);
+  assert.deepEqual(await res.json(), await login.json());
+});
+
+test("쿠키가 없거나 로그아웃했거나 12시간이 지났으면 /api/me 는 401", async t => {
+  assert.equal((await me()).status, 401);
+  const first = sessionCookie(await loginAndSync());
+  await app.request("/api/logout", { method: "POST", headers: { Cookie: first } });
+  assert.equal((await me(first)).status, 401);
+
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
+  const second = sessionCookie(await loginAndSync());
+  t.mock.timers.tick(12 * 60 * 60 * 1000);
+  assert.equal((await me(second)).status, 401);
+});
+
 test("강사가 아니면 세션 쿠키를 주지 않는다", async () => {
   intranetReplies(() => Response.json({ errorCode: { code: "LOGIN_SUCCESS" }, data: { user: { accessToken: "tok", ...STAFF } } }));
   const res = await loginAndSync();

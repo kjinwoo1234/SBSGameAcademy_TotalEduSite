@@ -6,9 +6,9 @@ import { ModalProvider } from "./state/modal.jsx";
 import { Screen } from "./layout/Screen.jsx";
 
 
-function Provider({ children }) {
+function Provider({ user, children }) {
   return (
-    <DataProvider>
+    <DataProvider user={user}>
       <ToastProvider>
         <NavProvider>
           <LiveProvider>
@@ -22,9 +22,9 @@ function Provider({ children }) {
   );
 }
 
-export default function App() {
+export default function App({ user }) {
   return (
-    <Provider>
+    <Provider user={user}>
       <Screen />
     </Provider>
   );

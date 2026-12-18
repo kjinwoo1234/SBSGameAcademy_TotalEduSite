@@ -28,7 +28,7 @@ const FAIL_LOCK_MS = 10 * 60 * 1000;
 const MS_PER_MINUTE = 60 * 1000;
 
 const fails = new Map();  // 아이디 → { count, until }
-const sessions = new Map();  // 세션 쿠키 값 → { teacherNo, until }. 서버를 다시 켜면 비우므로 강사는 다시 로그인한다
+const sessions = new Map();  // 세션 쿠키 값 → { teacherNo, user, until }. user는 로그인 응답 그대로라 새로고침한 화면이 /api/me 로 되살린다. 서버를 다시 켜면 비우므로 강사는 다시 로그인한다
 
 export const resetLoginFails = () => fails.clear();
 
@@ -238,12 +238,13 @@ app.post("/login", bodyLimit({ maxSize: MAX_LOGIN_BODY_BYTES, onError: tooLarge 
   console.log(new Date().toISOString(), "로그인 성공:", user);
   const { name, placeNo, placeName } = result.user;
   const teacher = teacherNo(result.user);
+  const body = { id: user, name, role: siteRole(result.user), teacherNo: teacher, place: { no: placeNo, name: placeName }, attendance: result.attendance };
   if (teacher) {
     const token = crypto.randomUUID();
-    sessions.set(token, { teacherNo: teacher, until: Date.now() + SESSION_MAX_AGE_S * MS_PER_SECOND });
+    sessions.set(token, { teacherNo: teacher, user: body, until: Date.now() + SESSION_MAX_AGE_S * MS_PER_SECOND });
     setCookie(c, SESSION_COOKIE, token, { path: "/api", httpOnly: true, sameSite: "Strict", maxAge: SESSION_MAX_AGE_S });
   }
-  return c.json({ id: user, name, role: siteRole(result.user), teacherNo: teacher, place: { no: placeNo, name: placeName }, attendance: result.attendance });
+  return c.json(body);
 });
 
 // 로그인 직후 화면이 바로 시간표를 찾으므로 그 로그인으로 받는 중이면 끝날 때까지 기다린다
@@ -262,13 +263,19 @@ app.post("/logout", c => {
   return c.json({});
 });
 
-const sessionTeacher = c => {
+const sessionOf = c => {
   const token = getCookie(c, SESSION_COOKIE);
   const session = sessions.get(token);
-  if (session && session.until > Date.now()) return session.teacherNo;
+  if (session && session.until > Date.now()) return session;
   sessions.delete(token);
   return undefined;
 };
+const sessionTeacher = c => sessionOf(c)?.teacherNo;
+
+app.get("/me", c => {
+  const session = sessionOf(c);
+  return session ? c.json(session.user) : c.json({ error: "로그인하지 않았습니다." }, HTTP.UNAUTHORIZED);
+});
 
 // 담당 강사만 자기 반의 회차 주제를 고친다. 빈 주제는 지운다
 app.post("/topics", bodyLimit({ maxSize: MAX_TOPIC_BODY_BYTES, onError: tooLarge }), async c => {

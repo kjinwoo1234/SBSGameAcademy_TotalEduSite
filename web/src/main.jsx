@@ -4,10 +4,10 @@ import App from "./App.jsx";
 import { api } from "./api.js";
 import "./index.css";
 
-api("logout", {}).catch(() => {});
+const user = await api("me").catch(() => null);
 
 createRoot(document.getElementById("root")).render(
   <StrictMode>
-    <App />
+    <App user={user} />
   </StrictMode>
 );
