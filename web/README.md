@@ -18,6 +18,10 @@ npm run dev
 ## 구조
 
 - `src/main.jsx`: 시작점
-- `src/App.jsx`: 역할별 화면 목록과 화면 전환
+- `src/App.jsx`: 상태 묶기와 첫 화면
+- `src/routes.js`: 역할별로 보여 줄 화면 목록
 - `src/pages/`: 화면별 컴포넌트
-- `src/data.js`: 데이터 형태와 계산
+- `src/layout/`, `src/components/`, `src/modals/`: 헤더, 카드, 팝업 같은 공용 화면 조각
+- `src/state/`: 데이터, 화면 이동, 수업 진행, 팝업, 알림을 나눠 주는 React 상태
+- `src/api.js`: `server` 호출
+- `src/data.js`, `src/timetable.js`: 데이터 형태와 계산
