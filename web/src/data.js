@@ -1,6 +1,6 @@
 export const ROLE_NAME = { student: "학생", teacher: "강사", mentor: "멘토", branch: "지점 관리자", hq: "본사" };
-export const ATT_MARK = { 출석: "O", 지각: "L", 공결: "R", 결석: "X" };
-export const ATT_OPTS = ["출석", "지각", "공결", "결석"];
+export const ATT_MARK = { 출석: "O", 지각: "L", 조퇴: "E", 공결: "R", 결석: "X" };
+export const ATT_OPTS = ["출석", "지각", "조퇴", "공결", "결석"];
 
 export const MIN_PER_HOUR = 60, SEC_PER_MIN = 60, HOURS_PER_DAY = 24, PERCENT = 100;
 export const pad2 = n => String(n).padStart(2, "0");
@@ -20,11 +20,12 @@ function makeClass({ name, teacher, days, dates }) {
   const sessions = dates.map((d, i) => ({ no: i + 1, date: dateLabel(d), topic: "", status: "예정", rec: "예정", att: {} }));
   return { id: "c" + crypto.randomUUID(), name, teacher, days, total: dates.length, students: [], sessions, assignments: [], questions: [], notices: [] };
 }
-export const emptyDb = () => ({ user: null, accounts: [], classes: [], classRequests: [], requests: [] });
-export const signOut = db => { db.user = null; };
-export const signIn = (db, { id, name, role, teacherNo }) => {
+export const emptyDb = () => ({ user: null, accounts: [], classes: [], classRequests: [], requests: [], attendance: [] });
+export const signOut = db => { db.user = null; db.attendance = []; };
+export const signIn = (db, { id, name, role, teacherNo, attendance }) => {
   db.accounts = [...db.accounts.filter(a => a.id !== id), { id, name, role, teacherNo }];
   db.user = id;
+  db.attendance = attendance ?? [];
 };
 export const markAtt = (session, names, state) => { for (const name of names) session.att[name] = state; };
 export const currentUser = db => db.accounts.find(a => a.id === db.user);
@@ -75,11 +76,23 @@ export function openCourseFrom(db, r) {
   const course = makeClass({ name: r.name, teacher: r.teacher, days: daysLabel(r.dates, r.time), dates: r.dates.map(fromIso) });
   db.classes.push(course); return course;
 }
+function fillAttendance(course, book) {
+  const todayIso = toIso(new Date());
+  course.students = book.students.map(s => s.name);
+  book.dates.forEach((date, i) => {
+    const session = course.sessions[i];
+    if (date < todayIso) session.status = "완료";
+    for (const s of book.students) if (s.att[date]) session.att[s.name] = s.att[date];
+  });
+}
 export function importLessons(db, lessons, teacherNo) {
   for (const lesson of lessons) {
     let course = db.classes.find(c => c.lessonId === lesson.id);
     if (!course) {
-      course = { ...makeClass({ name: lesson.subject, teacher: lesson.teacher, days: lesson.days, dates: lesson.sessions.map(s => fromIso(s.date)) }), lessonId: lesson.id, teacherNos: [] };
+      const book = db.attendance.find(b => b.id === lesson.id);
+      const dates = book ? book.dates : lesson.sessions.map(s => s.date);
+      course = { ...makeClass({ name: lesson.subject, teacher: lesson.teacher, days: lesson.days, dates: dates.map(fromIso) }), lessonId: lesson.id, teacherNos: [] };
+      if (book) fillAttendance(course, book);
       db.classes.push(course);
     }
     if (!course.teacherNos.includes(teacherNo)) course.teacherNos.push(teacherNo);

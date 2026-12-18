@@ -24,6 +24,27 @@ describe("importLessons", () => {
     expect(course.sessions.map(s => s.date)).toEqual(["12/21", "12/23"]);
   });
 
+  test("로그인 때 받은 출석부가 있으면 반 전체 수업일로 회차를 만들고 학생과 출결을 채운다", () => {
+    const db = emptyDb();
+    signIn(db, { id: "t1001", name: "강사", role: "teacher", teacherNo: "1001", attendance: [{
+      id: 7, dates: ["2026-12-14", "2026-12-16", "2999-12-21"],
+      students: [{ name: "학생1", att: { "2026-12-14": "출석", "2026-12-16": "조퇴" } }, { name: "학생2", att: { "2026-12-14": "결석" } }],
+    }] });
+    importLessons(db, [LESSON], "1001");
+    const [course] = myClasses(db);
+    expect(course.students).toEqual(["학생1", "학생2"]);
+    expect(course.total).toBe(3);
+    expect(course.sessions.map(s => s.status)).toEqual(["완료", "완료", "예정"]);
+    expect(course.sessions.map(s => s.att)).toEqual([{ 학생1: "출석", 학생2: "결석" }, { 학생1: "조퇴" }, {}]);
+  });
+
+  test("로그아웃하면 받은 출석부를 지운다", () => {
+    const db = emptyDb();
+    signIn(db, { id: "t1", name: "강사", role: "teacher", attendance: [{ id: 7, dates: [], students: [] }] });
+    signOut(db);
+    expect(db.attendance).toEqual([]);
+  });
+
   test("다시 가져와도 하나만 남고, 보조강사가 가져오면 두 강사 모두의 담당 수업이 된다", () => {
     const db = teacherDb("1001");
     importLessons(db, [LESSON], "1001");

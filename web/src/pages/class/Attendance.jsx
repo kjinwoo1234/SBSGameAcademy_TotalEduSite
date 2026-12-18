@@ -34,13 +34,13 @@ export function Attendance({ course, canReq }) {
         {course.students.map(student => {
           const run = absentStreak(course, student);
           return (
-            <tr key={student}><td>{student}</td><td><Tag>{findAccount(db, student)?.where || ""}</Tag></td>
+            <tr key={student}><td>{student}</td><td>{findAccount(db, student)?.where && <Tag>{findAccount(db, student).where}</Tag>}</td>
               {cols.map(session => <td key={session.no} {...colProps(session, false)}><AttCell db={db} course={course} s={session} student={student} /></td>)}
               <td>{run > 0 && <Tag kind="red">{run}회</Tag>}</td></tr>
           );
         })}
       </tbody></table></div>
-      <p className="meta">O 출석 · L 지각 · R 공결 · X 결석{canReq && " · 회차 열을 누르면 그 수업의 출결 수정 요청을 지점 관리자에게 보냅니다 · 점선은 승인 대기"}</p>
+      <p className="meta">O 출석 · L 지각 · E 조퇴 · R 공결 · X 결석{canReq && " · 회차 열을 누르면 그 수업의 출결 수정 요청을 지점 관리자에게 보냅니다 · 점선은 승인 대기"}</p>
       {canReq && <RequestList list={db.requests.filter(r => r.classId === course.id && r.by === me.name)} manage={false} />}
     </>
   );

@@ -3,7 +3,7 @@ import { useData } from "../state/data.jsx";
 import { useNav } from "../state/nav.jsx";
 import { classSubPages } from "../routes.js";
 
-const STUDENT_LEGEND = [["O", "출석·지각"], ["R", "공결"], ["X", "결석"], ["today", "다음 수업"]];
+const STUDENT_LEGEND = [["O", "출석·지각·조퇴"], ["R", "공결"], ["X", "결석"], ["today", "다음 수업"]];
 const STAFF_LEGEND = [["done", "완료"], ["today", "다음 수업"], ["", "예정"]];
 
 export function Stage({ course, page }) {

@@ -6,6 +6,8 @@ const HTTP = { BAD_REQUEST: 400, UNAUTHORIZED: 401, NOT_FOUND: 404, TOO_LARGE: 4
 const INTRANET_LOGIN_PATH = "/api/auth/login";
 const INTRANET_LOGOUT_PATH = "/api/auth/logout";
 const INTRANET_DAILY_PATH = "/api/op/b08/b0801/classtime/daily/list";  // 반마다 실제로 수업하는 날짜를 하루 한 줄씩 준다. 월수금/월수 반의 금요일이 격주 규칙과 다를 수 있어 요일 대신 이것을 쓴다
+const INTRANET_ATTENDANCE_PATH = "/api/cm07/attendance/info";  // 인트라넷 출석부 창. 반의 아무 수업일 번호(class_time_dtl_no)를 주면 반 전체 수업일과 학생별 출결을 준다
+const ATTENDANCE_CODES = { O: "출석", "/": "지각", "#": "조퇴", X: "결석" };  // 인트라넷 출석부의 기호. 빈 칸과 "-"는 아직 체크하지 않은 날이다
 const TIMETABLE_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 const TIMETABLE_DAYS = 30;
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
@@ -70,6 +72,7 @@ async function fetchTimetable(auth) {
       classroom: decodeEntities(row.classroom_name),
       teacher: [row.teacher_name, row.add_teacher_name].filter(Boolean).join(", "),
       teacherNos: [row.instructor_no, row.add_instructor_no].filter(Boolean).map(String),
+      dtlNo: row.class_time_dtl_no,
       startDate: row.start_date,
       endDate: row.end_date,
       days: row.class_day_type_name,
@@ -80,18 +83,57 @@ async function fetchTimetable(auth) {
   timetable = { fetchedAt: new Date(now).toISOString(), classes: [...byClass.values()] };
 }
 
-async function syncTimetableThenLogout(auth) {
+async function fetchClassAttendance(auth, lesson) {
+  const res = await intranet(INTRANET_ATTENDANCE_PATH, {
+    siteCode: process.env.TIMETABLE_SITE_CODE,
+    placeNo: Number(process.env.TIMETABLE_PLACE),
+    classTimeNo: lesson.id,
+    classTimeDtlNo: lesson.dtlNo,
+    hideExamWait: true,
+  }, auth);
+  const body = await res.json().catch(() => ({}));
+  const info = body?.data?.info;
+  if (!INTRANET_SUCCESS_CODES.includes(body?.errorCode?.code) || !Array.isArray(info?.dates) || !Array.isArray(info?.list)) {
+    console.log(new Date().toISOString(), "출석부를 받지 못했습니다:", lesson.id, res.status, body?.errorCode?.code);
+    return null;
+  }
+  return {
+    id: lesson.id,
+    dates: info.dates,
+    students: info.list.map(row => ({
+      name: decodeEntities(row.student_name),
+      att: Object.fromEntries(info.dates.filter(date => ATTENDANCE_CODES[row[date]]).map(date => [date, ATTENDANCE_CODES[row[date]]])),
+    })),
+  };
+}
+
+// 학생 이름과 출결이 들어 있으므로 서버에 두지 않고, 로그인한 강사의 토큰으로 그 강사가 맡은 반만 받아 그 강사에게만 돌려준다
+async function fetchAttendance(auth, teacher) {
+  const mine = timetable?.classes.filter(k => k.teacherNos.includes(teacher)) ?? [];
+  const books = await Promise.all(mine.map(k => fetchClassAttendance(auth, k).catch(e => {
+    console.error(new Date().toISOString(), "출석부 받기 실패:", k.id, e.name);
+    return null;
+  })));
+  return books.filter(Boolean);
+}
+
+// 시간표가 하루 지났으면 다시 받고, 강사면 출석부도 받은 뒤 인트라넷에서 로그아웃한다
+async function syncThenLogout(auth, teacher) {
   try {
+    await timetableSync;
     if (!timetable || Date.now() - Date.parse(timetable.fetchedAt) >= TIMETABLE_MAX_AGE_MS) await fetchTimetable(auth);
+    return teacher ? await fetchAttendance(auth, teacher) : undefined;
   } catch (e) {
     console.error(new Date().toISOString(), "시간표 받기 실패:", e.name);
+    return teacher ? [] : undefined;
   } finally {
     await intranet(INTRANET_LOGOUT_PATH, {}, auth).catch(() => {});
   }
 }
 
 // 인트라넷 로그인 API로 아이디·비밀번호를 확인한다. 비밀번호는 저장하거나 로그에 남기지 않는다
-// 토큰은 로그인 응답을 늦추지 않도록 뒤에서 시간표를 받는 데 쓰고 바로 로그아웃한다. 받는 중이면 기다리지 않고 로그아웃한다
+// 강사가 아니면 토큰은 로그인 응답을 늦추지 않도록 뒤에서 시간표를 받는 데 쓰고 바로 로그아웃한다. 받는 중이면 기다리지 않고 로그아웃한다
+// 강사면 담당 반 출석부를 응답에 넣어야 하므로 시간표와 출석부를 다 받은 뒤에 응답한다
 async function intranetLogin(userId, userPw) {
   const res = await intranet(INTRANET_LOGIN_PATH, { userId, userPw });
   const body = await res.json().catch(() => ({}));
@@ -101,11 +143,12 @@ async function intranetLogin(userId, userPw) {
   }
 
   const { accessToken, ...user } = body?.data?.user ?? {};
-  if (accessToken) {
-    const auth = { Authorization: `Bearer ${accessToken}` };
-    if (timetableSync) intranet(INTRANET_LOGOUT_PATH, {}, auth).catch(() => {});
-    else timetableSync = syncTimetableThenLogout(auth).finally(() => { timetableSync = null; });
-  }
+  const teacher = teacherNo(user);
+  if (!accessToken) return { ok: true, user, attendance: teacher ? [] : undefined };
+  const auth = { Authorization: `Bearer ${accessToken}` };
+  if (teacher) return { ok: true, user, attendance: await syncThenLogout(auth, teacher) };
+  if (timetableSync) intranet(INTRANET_LOGOUT_PATH, {}, auth).catch(() => {});
+  else timetableSync = syncThenLogout(auth).finally(() => { timetableSync = null; });
   return { ok: true, user };
 }
 
@@ -113,7 +156,7 @@ async function intranetLogin(userId, userPw) {
 const siteRole = user => user.instructorYn === "Y" ? "teacher" : user.mentorYn === "Y" ? "mentor" : "branch";
 // 인트라넷 화면도 강사 계정의 사번(employeeNo)을 시간표의 강사 번호(instructor_no)로 쓴다
 const teacherNo = user => user.instructorYn === "Y" && user.employeeNo != null ? String(user.employeeNo) : undefined;
-const publicClass = ({ teacherNos, ...rest }) => rest;
+const publicClass = ({ teacherNos, dtlNo, ...rest }) => rest;
 
 export const app = new Hono().basePath("/api");
 
@@ -150,7 +193,7 @@ app.post("/login", bodyLimit({ maxSize: MAX_LOGIN_BODY_BYTES, onError: tooLarge 
   fails.delete(user);
   console.log(new Date().toISOString(), "로그인 성공:", user);
   const { name, placeNo, placeName } = result.user;
-  return c.json({ id: user, name, role: siteRole(result.user), teacherNo: teacherNo(result.user), place: { no: placeNo, name: placeName } });
+  return c.json({ id: user, name, role: siteRole(result.user), teacherNo: teacherNo(result.user), place: { no: placeNo, name: placeName }, attendance: result.attendance });
 });
 
 // 로그인 직후 화면이 바로 시간표를 찾으므로 그 로그인으로 받는 중이면 끝날 때까지 기다린다

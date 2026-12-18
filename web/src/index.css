@@ -53,7 +53,7 @@ nav.subtabs button { padding:10px 12px; font-size:14px; }
 .tile { aspect-ratio:1; border-radius:6px; background:#1C2A44; border:1px solid #2B3B58; display:grid; place-items:center; font-size:12px; color:#ACBBD0; font-weight:700; }
 .tile.done { background:#24405A; color:#F4F7FC; }
 .tile.today { background:var(--yel); color:var(--navy); border-color:var(--yel); }
-.tile.O, .tile.L { background:var(--mint); color:var(--navy); border-color:var(--mint); }
+.tile.O, .tile.L, .tile.E { background:var(--mint); color:var(--navy); border-color:var(--mint); }
 .tile.R { background:var(--blue); color:var(--navy); border-color:var(--blue); }
 .tile.X { background:var(--pink); color:var(--navy); border-color:var(--pink); }
 .legend { display:flex; flex-wrap:wrap; gap:14px; font-size:13px; color:#ACBBD0; }
@@ -137,7 +137,7 @@ table.att th.hov { border-radius:10px 10px 0 0; }
 .mbox.wide { width:min(560px,100%); max-height:90vh; overflow:auto; }
 .mk.pend { outline:2px dashed var(--yel); outline-offset:2px; }
 .mk { width:32px; height:32px; border-radius:7px; border:1px solid var(--line); background:var(--bg); font-weight:700; font-size:13px; display:inline-grid; place-items:center; }
-.mk.O, .mk.L { background:var(--mint); color:var(--navy); border-color:var(--mint); }
+.mk.O, .mk.L, .mk.E { background:var(--mint); color:var(--navy); border-color:var(--mint); }
 .mk.R { background:var(--blue); color:var(--navy); border-color:var(--blue); }
 .mk.X { background:var(--pink); color:var(--navy); border-color:var(--pink); }
 .seg { display:inline-flex; border:1px solid var(--line); border-radius:10px; overflow:hidden; }
