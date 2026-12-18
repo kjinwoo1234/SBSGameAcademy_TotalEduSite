@@ -1,20 +1,25 @@
 import { ATT_MARK, doneCount, myClasses, nextSession, progressPct } from "../data.js";
 import { useData } from "../state/data.jsx";
 import { useNav } from "../state/nav.jsx";
+import { classSubPages } from "../routes.js";
 
 const STUDENT_LEGEND = [["O", "출석·지각"], ["R", "공결"], ["X", "결석"], ["today", "다음 수업"]];
 const STAFF_LEGEND = [["done", "완료"], ["today", "다음 수업"], ["", "예정"]];
 
-export function Stage({ course }) {
+export function Stage({ course, page }) {
   const { db, me } = useData();
-  const { setRoute } = useNav();
+  const { setRoute, goTo } = useNav();
   const isStu = me.role === "student", next = nextSession(course), finished = doneCount(course), mine = myClasses(db);
+  const subPages = classSubPages(me.role);
   const tileKind = session => {
     if (isStu && session.att[me.name]) return ATT_MARK[session.att[me.name]];
     return session.status === "완료" ? "done" : session === next ? "today" : "";
   };
   return (
     <section className="stage"><div className="wrap stagein">
+      {subPages.length > 0 && <nav className="tabs subtabs" aria-label="수업 메뉴">{subPages.map(p => (
+        <button key={p} type="button" className={p === page ? "on" : ""} aria-current={p === page ? "page" : undefined} onClick={() => goTo(p)}>{p}</button>
+      ))}</nav>}
       <div className="row sp">
         <div>
           {mine.length > 1

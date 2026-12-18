@@ -18,10 +18,15 @@ export const ROUTES = {
   hq: { [PageName.HOME]: HqHome },
 };
 
-const OUTSIDE_CLASS = [PageName.HOME, PageName.LANDING];
+const CLASS_PAGE_NAMES = [PageName.CLASS_HOME, ...CLASS_TABS];
+export const isClassPage = page => CLASS_PAGE_NAMES.includes(page);
 
-export function accessiblePages(role, page) {
+export function accessiblePages(role) {
   if (!role) return [PageName.LANDING];
-  const memberPages = DASH_ROLES.includes(role) && OUTSIDE_CLASS.includes(page) ? [PageName.HOME] : Object.keys(ROUTES[role]);
+  const memberPages = Object.keys(ROUTES[role]).filter(p => !DASH_ROLES.includes(role) || !isClassPage(p));
   return [...memberPages, PageName.LANDING];
+}
+
+export function classSubPages(role) {
+  return DASH_ROLES.includes(role) ? Object.keys(ROUTES[role]).filter(isClassPage) : [];
 }

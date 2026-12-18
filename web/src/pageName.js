@@ -1,5 +1,5 @@
 export const PageName = Object.freeze({
-  LANDING: "수업 현황",
+  LANDING: "수업",
   LOGIN: "로그인",
   HOME: "홈",
   CLASS_HOME: "수업 홈",

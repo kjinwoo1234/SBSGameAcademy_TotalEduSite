@@ -41,9 +41,11 @@ function Tabs({ page }) {
   const { me } = useData();
   const { goTo } = useNav();
   const homeLabel = me?.role === "branch" ? "반 관리" : DASH_ROLES.includes(me?.role) ? "대시보드" : PageName.HOME;
+  const pages = accessiblePages(me?.role);
+  const current = pages.includes(page) ? page : PageName.HOME;
   return (
-    <nav className="tabs">{accessiblePages(me?.role, page).map(p => (
-      <button key={p} type="button" className={p === page ? "on" : ""} aria-current={p === page ? "page" : undefined} onClick={() => goTo(p)}>{p === PageName.HOME ? homeLabel : p}</button>
+    <nav className="tabs" aria-label="주 메뉴">{pages.map(p => (
+      <button key={p} type="button" className={p === current ? "on" : ""} aria-current={p === page ? "page" : undefined} onClick={() => goTo(p)}>{p === PageName.HOME ? homeLabel : p}</button>
     ))}</nav>
   );
 }

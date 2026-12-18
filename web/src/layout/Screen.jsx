@@ -1,7 +1,6 @@
 import { findCourse, myClasses } from "../data.js";
-import { ROUTES } from "../routes.js";
+import { isClassPage, ROUTES } from "../routes.js";
 import { PageName } from "../pageName.js";
-import { CLASS_TABS } from "../pages/class/ClassPage.jsx";
 import { Header } from "./Header.jsx";
 import { Stage } from "./Stage.jsx";
 import { LandingPage } from "../pages/landing/Landing.jsx";
@@ -33,11 +32,10 @@ function MemberScreen() {
   const page = ROUTES[me.role][route.page] ? route.page : PageName.HOME;
   const PageBody = ROUTES[me.role][page];
   const course = findCourse(db, route.classId) || myClasses(db)[0];
-  const showStage = course && (CLASS_TABS.includes(page) || page === PageName.CLASS_HOME);
   return (
     <>
       <Header page={page} />
-      {showStage && <Stage course={course} />}
+      {course && isClassPage(page) && <Stage course={course} page={page} />}
       <main className="wrap"><PageBody course={course} page={page} /></main>
     </>
   );

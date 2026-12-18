@@ -41,6 +41,8 @@ header { background:var(--navy); color:#F4F7FC; }
 nav.tabs { display:flex; gap:4px; overflow-x:auto; margin-top:16px; scrollbar-width:none; }
 nav.tabs button { flex:0 0 auto; color:#ACBBD0; background:none; border:0; border-bottom:3px solid transparent; padding:12px 14px; font-weight:500; font-size:15px; }
 nav.tabs button.on { color:#fff; border-color:var(--mint); font-weight:700; }
+nav.subtabs { margin-top:-12px; border-bottom:1px solid #2B3B58; }
+nav.subtabs button { padding:10px 12px; font-size:14px; }
 
 .stage { background:var(--navy2); color:#F4F7FC; }
 .stagein { padding-block:22px 26px; display:grid; gap:14px; }
