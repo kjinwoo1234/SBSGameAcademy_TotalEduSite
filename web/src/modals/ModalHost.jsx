@@ -2,8 +2,9 @@ import { useEffect, useRef } from "react";
 import { BreakModal } from "./BreakModal.jsx";
 import { AttReqModal } from "./AttReqModal.jsx";
 import { CreateModal } from "./CreateModal.jsx";
+import { LessonModal } from "./LessonModal.jsx";
 
-const MODALS = { break: BreakModal, attReq: AttReqModal, create: CreateModal };
+const MODALS = { break: BreakModal, attReq: AttReqModal, create: CreateModal, lesson: LessonModal };
 
 export function ModalHost({ modal, close }) {
   const box = useRef(null);

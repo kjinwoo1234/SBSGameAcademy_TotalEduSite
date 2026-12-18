@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { inLesson, nextSession, notStarted, runsOn } from "./timetable.js";
+import { inLesson, nextSession, notStarted, runsOn, sessionState } from "./timetable.js";
 
 const LESSON = {
   subject: "게임그래픽(3H)", classroom: "A", teacher: "강사1", startDate: "2026-12-15", endDate: "2027-01-08", days: "화목/화목금",
@@ -38,4 +38,15 @@ describe("nextSession", () => {
     ["오늘 수업이 끝났으면 다음 수업", new Date(2026, 11, 17, 18, 0), "2026-12-22"],
     ["마지막 수업이 끝났으면 없음", new Date(2027, 0, 8, 19, 0), undefined],
   ])("%s", (_, d, expected) => expect(nextSession(LESSON, d)?.date).toBe(expected));
+});
+
+describe("sessionState", () => {
+  const [first] = LESSON.sessions;
+  test.each([
+    ["전날이면 예정", new Date(2026, 11, 16, 16, 0), "upcoming"],
+    ["당일 시작 전이면 예정", new Date(2026, 11, 17, 14, 59), "upcoming"],
+    ["시작 시각부터 수업 중", new Date(2026, 11, 17, 15, 0), "live"],
+    ["끝나는 시각부터 끝남", new Date(2026, 11, 17, 18, 0), "done"],
+    ["다음날이면 끝남", new Date(2026, 11, 18, 9, 0), "done"],
+  ])("%s", (_, d, expected) => expect(sessionState(first, d)).toBe(expected));
 });

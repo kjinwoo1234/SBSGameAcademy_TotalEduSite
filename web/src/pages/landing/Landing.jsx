@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
 import { api } from "../../api.js";
-import { WEEK, fromIso, isoDateLabel, toIso } from "../../data.js";
-import { fetchedLabel, inLesson, nextSession, notStarted, runsOn } from "../../timetable.js";
-import { Empty, Kpi, RecTag, Tag } from "../../ui.jsx";
+import { isoDateLabel } from "../../data.js";
+import { fetchedLabel, inLesson, nextSession, runsOn, sessionDay } from "../../timetable.js";
+import { Empty, Kpi, LessonStatus } from "../../ui.jsx";
+import { useModal } from "../../state/modal.jsx";
 import { useNav } from "../../state/nav.jsx";
 import { useData } from "../../state/data.jsx";
 
@@ -22,19 +23,16 @@ function LandingHero({ lessons, now }) {
   );
 }
 
-function LessonStatus({ lesson, now }) {
-  if (inLesson(lesson, now)) return <RecTag>수업 중</RecTag>;
-  if (runsOn(lesson, now)) return <Tag kind="amb">오늘 수업</Tag>;
-  return notStarted(lesson, now) ? <Tag>개강 예정</Tag> : <Tag kind="ok">진행 중</Tag>;
-}
-
-const sessionDay = (session, now) => session.date === toIso(now) ? "오늘" : `${isoDateLabel(session.date)}(${WEEK[fromIso(session.date).getDay()]})`;
+const OPEN_KEYS = ["Enter", " "];
 
 function LessonCard({ lesson, now }) {
+  const { setModal } = useModal();
   const liveNow = inLesson(lesson, now);
   const next = nextSession(lesson, now);
+  const open = () => setModal({ kind: "lesson", lesson });
+  const onKey = e => { if (!OPEN_KEYS.includes(e.key)) return; e.preventDefault(); open(); };
   return (
-    <div className={`card ccard ${liveNow ? "on" : ""}`}>
+    <div className={`card ccard link ${liveNow ? "on" : ""}`} role="button" tabIndex={0} aria-haspopup="dialog" onClick={open} onKeyDown={onKey}>
       <div className="row sp">
         <LessonStatus lesson={lesson} now={now} />
         <span className="meta">{lesson.classroom}</span>
