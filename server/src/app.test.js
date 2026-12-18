@@ -136,7 +136,7 @@ test("강사가 로그인하면 그 강사 토큰으로 담당 반 출석부만 
   const res = await loginAndSync();
   const books = calls.filter(c => c.url.endsWith(ATTENDANCE_PATH));
   assert.equal(books.length, 1);
-  assert.deepEqual(JSON.parse(books[0].init.body), { siteCode: "02", placeNo: 27, classTimeNo: 1, classTimeDtlNo: 501, hideExamWait: true });
+  assert.deepEqual(JSON.parse(books[0].init.body), { siteCode: "02", placeNo: 27, classTimeNo: 1, classTimeDtlNo: 501, fullPeriod: "Y", hideExamWait: true });
   assert.equal(books[0].init.headers.Authorization, "Bearer tok");
   assert.ok(calls.indexOf(books[0]) < calls.findIndex(c => c.url.endsWith("/api/auth/logout")));
   assert.deepEqual((await res.json()).attendance, [{

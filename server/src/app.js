@@ -6,7 +6,7 @@ const HTTP = { BAD_REQUEST: 400, UNAUTHORIZED: 401, NOT_FOUND: 404, TOO_LARGE: 4
 const INTRANET_LOGIN_PATH = "/api/auth/login";
 const INTRANET_LOGOUT_PATH = "/api/auth/logout";
 const INTRANET_DAILY_PATH = "/api/op/b08/b0801/classtime/daily/list";  // 반마다 실제로 수업하는 날짜를 하루 한 줄씩 준다. 월수금/월수 반의 금요일이 격주 규칙과 다를 수 있어 요일 대신 이것을 쓴다
-const INTRANET_ATTENDANCE_PATH = "/api/cm07/attendance/info";  // 인트라넷 출석부 창. 반의 아무 수업일 번호(class_time_dtl_no)를 주면 반 전체 수업일과 학생별 출결을 준다
+const INTRANET_ATTENDANCE_PATH = "/api/cm07/attendance/info";  // 인트라넷 출석부 창. 반의 아무 수업일 번호(class_time_dtl_no)와 fullPeriod "Y"(창의 「수강 전체 기간」)를 주면 반 전체 수업일과 학생별 출결을 준다. 빼면 그 수업일 하루만 준다
 const ATTENDANCE_CODES = { O: "출석", "/": "지각", "#": "조퇴", X: "결석" };  // 인트라넷 출석부의 기호. 빈 칸과 "-"는 아직 체크하지 않은 날이다
 const TIMETABLE_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 const TIMETABLE_DAYS = 30;
@@ -89,6 +89,7 @@ async function fetchClassAttendance(auth, lesson) {
     placeNo: Number(process.env.TIMETABLE_PLACE),
     classTimeNo: lesson.id,
     classTimeDtlNo: lesson.dtlNo,
+    fullPeriod: "Y",
     hideExamWait: true,
   }, auth);
   const body = await res.json().catch(() => ({}));
