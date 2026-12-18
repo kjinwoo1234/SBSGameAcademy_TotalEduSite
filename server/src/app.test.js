@@ -4,11 +4,11 @@ import { app, resetLoginFails, resetTimetable, timetableSyncDone } from "./app.j
 
 const post = body => app.request("/api/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 
-const TEACHER = { name: "강사1", placeNo: "27", placeName: "게임대전", instructorYn: "Y", mentorYn: "N" };
+const TEACHER = { name: "강사1", employeeNo: 1001, placeNo: "27", placeName: "게임대전", instructorYn: "Y", mentorYn: "N" };
 const SCHEDULE_PATH = "/api/op/b08/b0801/classtime/daily/list";
 const DAY = {
   class_time_no: 1, subject_short_name: "게임그래픽&#40;3H&#41;", classroom_name: "A", start_date: "2026-12-15", end_date: "2027-01-08",
-  class_day_type_name: "화목/화목금", start_time: "15:00", end_time: "18:00", teacher_name: "강사1", add_teacher_name: "", class_cancellation_yn: "N",
+  class_day_type_name: "화목/화목금", start_time: "15:00", end_time: "18:00", teacher_name: "강사1", add_teacher_name: "", instructor_no: 1001, add_instructor_no: null, class_cancellation_yn: "N",
   student_counts: 12,
 };
 const DAYS = [
@@ -53,7 +53,7 @@ test("인트라넷 로그인이 성공하면 이름·역할·지점을 돌려주
   const res = await post({ id: " stu1 ", pw: "right" });
   await timetableSyncDone();
   assert.equal(res.status, 200);
-  assert.deepEqual(await res.json(), { id: "stu1", name: "강사1", role: "teacher", place: { no: "27", name: "게임대전" } });
+  assert.deepEqual(await res.json(), { id: "stu1", name: "강사1", role: "teacher", teacherNo: "1001", place: { no: "27", name: "게임대전" } });
   assert.equal(calls[0].url, "https://intranet.test/api/auth/login");
   assert.deepEqual(JSON.parse(calls[0].init.body), { userId: "stu1", userPw: "right" });
   assert.equal(calls[0].init.headers.Origin, "https://intranet.test");
@@ -86,6 +86,33 @@ test("로그인한 계정의 토큰으로 날짜별 시간표를 받아 반마�
       { date: "2027-01-08", startTime: "15:00", endTime: "18:00" },
     ],
   }]);
+});
+
+test("로그인 직후 시간표를 받는 중이면 끝날 때까지 기다렸다가 돌려준다", async () => {
+  let release;
+  const held = new Promise(resolve => { release = resolve; });
+  const reply = scheduleReply;
+  scheduleReply = async () => { await held; return reply(); };
+  await post({ id: "stu1", pw: "right" });
+  const pending = timetable();
+  release();
+  const res = await pending;
+  assert.equal(res.status, 200);
+  assert.equal((await res.json()).classes.length, 1);
+});
+
+test("강사 번호를 붙이면 주강사나 보조강사인 반만 주고, 강사 번호는 응답에 넣지 않는다", async () => {
+  const OTHER = { ...DAY, class_time_no: 2, lecture_date: "2027-01-07", teacher_name: "강사2", add_teacher_name: "강사1", instructor_no: 2002, add_instructor_no: 1001 };
+  const THIRD = { ...DAY, class_time_no: 3, lecture_date: "2027-01-07", teacher_name: "강사3", instructor_no: 3003 };
+  scheduleReply = () => Response.json({ errorCode: { code: "OK" }, data: { list: [...DAYS, OTHER, THIRD] } });
+  await loginAndSync();
+  const ids = async query => (await (await app.request("/api/timetable" + query)).json()).classes.map(k => k.id);
+  assert.deepEqual(await ids("?teacher=1001"), [1, 2]);
+  assert.deepEqual(await ids("?teacher=2002"), [2]);
+  assert.deepEqual(await ids("?teacher="), []);
+  assert.deepEqual(await ids(""), [1, 2, 3]);
+  const { classes } = await (await timetable()).json();
+  assert.ok(classes.every(k => !("teacherNos" in k)));
 });
 
 test("받은 지 하루가 안 됐으면 다시 받지 않는다", async () => {
@@ -142,6 +169,8 @@ test("없는 경로는 404", async () => {
 test("강사·멘토가 아닌 직원은 지점 관리자, 멘토는 멘토", async () => {
   for (const [flags, role] of [[{ instructorYn: "N", mentorYn: "N" }, "branch"], [{ instructorYn: "N", mentorYn: "Y" }, "mentor"]]) {
     intranetReplies(() => Response.json({ errorCode: { code: "LOGIN_SUCCESS" }, data: { user: { ...TEACHER, ...flags } } }));
-    assert.equal((await (await post({ id: "staff", pw: "pw" })).json()).role, role);
+    const body = await (await post({ id: "staff", pw: "pw" })).json();
+    assert.equal(body.role, role);
+    assert.equal(body.teacherNo, undefined);
   }
 });

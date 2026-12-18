@@ -22,8 +22,8 @@ function makeClass({ name, teacher, days, dates }) {
 }
 export const emptyDb = () => ({ user: null, accounts: [], classes: [], classRequests: [], requests: [] });
 export const signOut = db => { db.user = null; };
-export const signIn = (db, { id, name, role }) => {
-  db.accounts = [...db.accounts.filter(a => a.id !== id), { id, name, role }];
+export const signIn = (db, { id, name, role, teacherNo }) => {
+  db.accounts = [...db.accounts.filter(a => a.id !== id), { id, name, role, teacherNo }];
   db.user = id;
 };
 export const markAtt = (session, names, state) => { for (const name of names) session.att[name] = state; };
@@ -35,10 +35,11 @@ export const progressPct = course => doneCount(course) / course.total * PERCENT;
 export const nextSession = course => course.sessions.find(s => s.status !== "완료");
 export const isLive = course => nextSession(course)?.status === "수업 중";
 export const isToday = course => nextSession(course)?.date === today();
+export const teachesCourse = (me, course) => course.teacherNos ? course.teacherNos.includes(me.teacherNo) : course.teacher === me.name;
 export function myClasses(db) {
   const me = currentUser(db);
   if (me.role === "student") return db.classes.filter(course => course.students.includes(me.name));
-  if (me.role === "teacher") return db.classes.filter(course => course.teacher === me.name);
+  if (me.role === "teacher") return db.classes.filter(course => teachesCourse(me, course));
   return db.classes;
 }
 export function absentStreak(course, name) {
@@ -73,4 +74,14 @@ export const DASH_ROLES = ["student", "teacher"];
 export function openCourseFrom(db, r) {
   const course = makeClass({ name: r.name, teacher: r.teacher, days: daysLabel(r.dates, r.time), dates: r.dates.map(fromIso) });
   db.classes.push(course); return course;
+}
+export function importLessons(db, lessons, teacherNo) {
+  for (const lesson of lessons) {
+    let course = db.classes.find(c => c.lessonId === lesson.id);
+    if (!course) {
+      course = { ...makeClass({ name: lesson.subject, teacher: lesson.teacher, days: lesson.days, dates: lesson.sessions.map(s => fromIso(s.date)) }), lessonId: lesson.id, teacherNos: [] };
+      db.classes.push(course);
+    }
+    if (!course.teacherNos.includes(teacherNo)) course.teacherNos.push(teacherNo);
+  }
 }

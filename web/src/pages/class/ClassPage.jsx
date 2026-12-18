@@ -5,6 +5,7 @@ import { Assignments } from "./Assignments.jsx";
 import { Questions } from "./Questions.jsx";
 import { Recordings } from "./Recordings.jsx";
 import { Attendance } from "./Attendance.jsx";
+import { teachesCourse } from "../../data.js";
 import { useData } from "../../state/data.jsx";
 import { PageName } from "../../pageName.js";
 
@@ -15,6 +16,6 @@ export function ClassPage({ course, page }) {
   const { me } = useData();
   if (!course) return <Empty>볼 수 있는 반이 없습니다.</Empty>;
   const Body = TABS[page];
-  const canTeach = me.role === "teacher" || me.role === "branch", canReq = me.role === "teacher" && course.teacher === me.name;
+  const canTeach = me.role === "teacher" || me.role === "branch", canReq = me.role === "teacher" && teachesCourse(me, course);
   return <div className="card"><Body course={course} canTeach={canTeach} canReq={canReq} /></div>;
 }

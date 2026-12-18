@@ -61,7 +61,7 @@ async function fetchTimetable(auth) {
     console.log(new Date().toISOString(), "시간표를 받지 못했습니다:", res.status, body?.errorCode?.code);
     return;
   }
-  // 수강 인원 같은 내부 정보는 비로그인 화면에 내보내지 않는다
+  // 수강 인원 같은 내부 정보는 비로그인 화면에 내보내지 않는다. 강사 번호는 담당 수업을 고르는 데만 쓰고 응답에서 뺀다
   const byClass = new Map();
   for (const row of list.filter(r => r.class_cancellation_yn !== "Y").sort((a, b) => a.lecture_date.localeCompare(b.lecture_date))) {
     if (!byClass.has(row.class_time_no)) byClass.set(row.class_time_no, {
@@ -69,6 +69,7 @@ async function fetchTimetable(auth) {
       subject: decodeEntities(row.subject_short_name),
       classroom: decodeEntities(row.classroom_name),
       teacher: [row.teacher_name, row.add_teacher_name].filter(Boolean).join(", "),
+      teacherNos: [row.instructor_no, row.add_instructor_no].filter(Boolean).map(String),
       startDate: row.start_date,
       endDate: row.end_date,
       days: row.class_day_type_name,
@@ -110,6 +111,9 @@ async function intranetLogin(userId, userPw) {
 
 // 인트라넷은 직원용이라 강사·멘토 표시가 없는 직원은 지점 관리자로 본다
 const siteRole = user => user.instructorYn === "Y" ? "teacher" : user.mentorYn === "Y" ? "mentor" : "branch";
+// 인트라넷 화면도 강사 계정의 사번(employeeNo)을 시간표의 강사 번호(instructor_no)로 쓴다
+const teacherNo = user => user.instructorYn === "Y" && user.employeeNo != null ? String(user.employeeNo) : undefined;
+const publicClass = ({ teacherNos, ...rest }) => rest;
 
 export const app = new Hono().basePath("/api");
 
@@ -146,12 +150,18 @@ app.post("/login", bodyLimit({ maxSize: MAX_LOGIN_BODY_BYTES, onError: tooLarge 
   fails.delete(user);
   console.log(new Date().toISOString(), "로그인 성공:", user);
   const { name, placeNo, placeName } = result.user;
-  return c.json({ id: user, name, role: siteRole(result.user), place: { no: placeNo, name: placeName } });
+  return c.json({ id: user, name, role: siteRole(result.user), teacherNo: teacherNo(result.user), place: { no: placeNo, name: placeName } });
 });
 
-app.get("/timetable", c => timetable
-  ? c.json(timetable)
-  : c.json({ error: "시간표를 아직 가져오지 못했습니다." }, HTTP.UNAVAILABLE));
+// 로그인 직후 화면이 바로 시간표를 찾으므로 그 로그인으로 받는 중이면 끝날 때까지 기다린다
+// ?teacher=강사 번호 를 붙이면 그 강사가 주강사나 보조강사인 반만 준다
+app.get("/timetable", async c => {
+  await timetableSync;
+  if (!timetable) return c.json({ error: "시간표를 아직 가져오지 못했습니다." }, HTTP.UNAVAILABLE);
+  const teacher = c.req.query("teacher");
+  const classes = teacher === undefined ? timetable.classes : timetable.classes.filter(k => k.teacherNos.includes(teacher));
+  return c.json({ fetchedAt: timetable.fetchedAt, classes: classes.map(publicClass) });
+});
 
 app.notFound(c => c.json({ error: "없는 주소입니다." }, HTTP.NOT_FOUND));
 app.onError((e, c) => {

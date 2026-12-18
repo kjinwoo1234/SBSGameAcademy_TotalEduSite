@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { currentUser, daysLabel, durationText, emptyDb, hourMin, isoDateLabel, parseHourMin, signIn, signOut, timerText } from "./data.js";
+import { currentUser, daysLabel, durationText, emptyDb, hourMin, importLessons, isoDateLabel, myClasses, parseHourMin, signIn, signOut, timerText } from "./data.js";
 
 describe("signIn", () => {
   test("서버가 준 계정으로 로그인하고, 다시 로그인해도 계정이 하나만 남는다", () => {
@@ -9,6 +9,32 @@ describe("signIn", () => {
     signIn(db, { id: "t1", name: "강사1", role: "teacher" });
     expect(currentUser(db)).toEqual({ id: "t1", name: "강사1", role: "teacher" });
     expect(db.accounts).toHaveLength(1);
+  });
+});
+
+describe("importLessons", () => {
+  const LESSON = { id: 7, subject: "유니티", teacher: "강사1, 강사2", days: "월수", sessions: [{ date: "2026-12-21", startTime: "09:00", endTime: "12:00" }, { date: "2026-12-23", startTime: "09:00", endTime: "12:00" }] };
+  const teacherDb = no => { const db = emptyDb(); signIn(db, { id: "t" + no, name: "강사", role: "teacher", teacherNo: no }); return db; };
+
+  test("시간표 반을 회차가 있는 수업으로 만들고, 그 강사의 담당 수업으로 본다", () => {
+    const db = teacherDb("1001");
+    importLessons(db, [LESSON], "1001");
+    const [course] = myClasses(db);
+    expect(course).toMatchObject({ name: "유니티", teacher: "강사1, 강사2", days: "월수", total: 2, lessonId: 7 });
+    expect(course.sessions.map(s => s.date)).toEqual(["12/21", "12/23"]);
+  });
+
+  test("다시 가져와도 하나만 남고, 보조강사가 가져오면 두 강사 모두의 담당 수업이 된다", () => {
+    const db = teacherDb("1001");
+    importLessons(db, [LESSON], "1001");
+    importLessons(db, [LESSON], "1001");
+    importLessons(db, [LESSON], "2002");
+    expect(db.classes).toHaveLength(1);
+    expect(myClasses(db)).toHaveLength(1);
+    signIn(db, { id: "t3003", name: "강사", role: "teacher", teacherNo: "3003" });
+    expect(myClasses(db)).toHaveLength(0);
+    signIn(db, { id: "t2002", name: "강사", role: "teacher", teacherNo: "2002" });
+    expect(myClasses(db)).toHaveLength(1);
   });
 });
 
