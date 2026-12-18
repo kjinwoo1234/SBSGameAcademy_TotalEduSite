@@ -60,6 +60,10 @@ describe("lessonCourse", () => {
     expect(course.students).toBeUndefined();
     expect(course.sessions.map(s => [s.no, s.date, s.status])).toEqual([[1, "12/17", "수업 중"], [2, "12/22", "예정"], [3, "01/08", "예정"]]);
   });
+  test("서버에 저장된 날짜별 주제를 회차 주제로 넣는다", () => {
+    const course = lessonCourse({ ...LESSON, topics: { "2026-12-22": "충돌 처리" } }, new Date(2026, 11, 17, 16, 0));
+    expect(course.sessions.map(s => s.topic)).toEqual(["", "충돌 처리", ""]);
+  });
   test("끝난 회차는 완료로 센다", () => {
     const course = lessonCourse(LESSON, new Date(2026, 11, 22, 19, 0));
     expect(course.sessions.map(s => s.status)).toEqual(["완료", "완료", "예정"]);

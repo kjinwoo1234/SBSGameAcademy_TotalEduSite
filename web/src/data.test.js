@@ -24,6 +24,14 @@ describe("importLessons", () => {
     expect(course.sessions.map(s => s.date)).toEqual(["12/21", "12/23"]);
   });
 
+  test("서버에 저장된 날짜별 주제를 회차 주제로 넣고, 회차마다 저장에 쓸 날짜를 남긴다", () => {
+    const db = teacherDb("1001");
+    importLessons(db, [{ ...LESSON, topics: { "2026-12-23": "변수와 타입" } }], "1001");
+    const [course] = myClasses(db);
+    expect(course.sessions.map(s => s.topic)).toEqual(["", "변수와 타입"]);
+    expect(course.sessions.map(s => s.iso)).toEqual(["2026-12-21", "2026-12-23"]);
+  });
+
   test("로그인 때 받은 출석부가 있으면 반 전체 수업일로 회차를 만들고 학생과 출결을 채운다", () => {
     const db = emptyDb();
     signIn(db, { id: "t1001", name: "강사", role: "teacher", teacherNo: "1001", attendance: [{

@@ -1,10 +1,17 @@
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
+import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 
 const MAX_LOGIN_BODY_BYTES = 10_000;  // 아이디·비밀번호만 오므로 이보다 크면 거절한다
-const HTTP = { BAD_REQUEST: 400, UNAUTHORIZED: 401, NOT_FOUND: 404, TOO_LARGE: 413, TOO_MANY: 429, SERVER_ERROR: 500, BAD_GATEWAY: 502, UNAVAILABLE: 503 };
+const MAX_TOPIC_BODY_BYTES = 10_000;
+const MAX_TOPIC_LENGTH = 100;
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+const SESSION_COOKIE = "session";
+const SESSION_MAX_AGE_S = 12 * 60 * 60;
+const MS_PER_SECOND = 1000;
+const HTTP = { BAD_REQUEST: 400, UNAUTHORIZED: 401, FORBIDDEN: 403, NOT_FOUND: 404, TOO_LARGE: 413, TOO_MANY: 429, SERVER_ERROR: 500, BAD_GATEWAY: 502, UNAVAILABLE: 503 };
 const INTRANET_LOGIN_PATH = "/api/auth/login";
 const INTRANET_LOGOUT_PATH = "/api/auth/logout";
 const INTRANET_DAILY_PATH = "/api/op/b08/b0801/classtime/daily/list";  // 반마다 실제로 수업하는 날짜를 하루 한 줄씩 준다. 월수금/월수 반의 금요일이 격주 규칙과 다를 수 있어 요일 대신 이것을 쓴다
@@ -21,6 +28,7 @@ const FAIL_LOCK_MS = 10 * 60 * 1000;
 const MS_PER_MINUTE = 60 * 1000;
 
 const fails = new Map();  // 아이디 → { count, until }
+const sessions = new Map();  // 세션 쿠키 값 → { teacherNo, until }. 서버를 다시 켜면 비우므로 강사는 다시 로그인한다
 
 export const resetLoginFails = () => fails.clear();
 
@@ -52,6 +60,26 @@ export async function loadTimetable(file) {
   timetable = await readFile(file, "utf8").then(JSON.parse).catch(() => null);
 }
 export const timetableSyncDone = () => timetableSync;
+
+// 반 번호 → { 수업 날짜(YYYY-MM-DD) → 주제 }. 강사가 커리큘럼에 적은 회차 주제를 JSON 파일에 남긴다
+let topics = {};
+let topicsFile = null;
+let topicsWrite = Promise.resolve();
+
+export async function loadTopics(file) {
+  topicsFile = file;
+  topics = await readFile(file, "utf8").then(JSON.parse).catch(() => ({}));
+}
+
+// 저장이 겹쳐도 파일이 섞이지 않도록 하나씩 쓴다
+function saveTopics() {
+  const text = JSON.stringify(topics);
+  topicsWrite = topicsWrite.catch(() => {}).then(async () => {
+    await mkdir(dirname(topicsFile), { recursive: true });
+    await writeFile(topicsFile, text);
+  });
+  return topicsWrite;
+}
 
 const academyDate = ms => new Date(ms).toLocaleDateString("sv-SE", { timeZone: ACADEMY_TIME_ZONE });
 const decodeEntities = s => String(s ?? "").replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n)));
@@ -172,7 +200,7 @@ async function intranetLogin(userId, userPw) {
 const siteRole = user => user.instructorYn === "Y" ? "teacher" : user.mentorYn === "Y" ? "mentor" : "branch";
 // 인트라넷 화면도 강사 계정의 사번(employeeNo)을 시간표의 강사 번호(instructor_no)로 쓴다
 const teacherNo = user => user.instructorYn === "Y" && user.employeeNo != null ? String(user.employeeNo) : undefined;
-const publicClass = ({ teacherNos, dtlNo, ...rest }) => rest;
+const publicClass = ({ teacherNos, dtlNo, ...rest }) => ({ ...rest, topics: topics[rest.id] ?? {} });
 
 export const app = new Hono().basePath("/api");
 
@@ -209,7 +237,13 @@ app.post("/login", bodyLimit({ maxSize: MAX_LOGIN_BODY_BYTES, onError: tooLarge 
   fails.delete(user);
   console.log(new Date().toISOString(), "로그인 성공:", user);
   const { name, placeNo, placeName } = result.user;
-  return c.json({ id: user, name, role: siteRole(result.user), teacherNo: teacherNo(result.user), place: { no: placeNo, name: placeName }, attendance: result.attendance });
+  const teacher = teacherNo(result.user);
+  if (teacher) {
+    const token = crypto.randomUUID();
+    sessions.set(token, { teacherNo: teacher, until: Date.now() + SESSION_MAX_AGE_S * MS_PER_SECOND });
+    setCookie(c, SESSION_COOKIE, token, { path: "/api", httpOnly: true, sameSite: "Strict", maxAge: SESSION_MAX_AGE_S });
+  }
+  return c.json({ id: user, name, role: siteRole(result.user), teacherNo: teacher, place: { no: placeNo, name: placeName }, attendance: result.attendance });
 });
 
 // 로그인 직후 화면이 바로 시간표를 찾으므로 그 로그인으로 받는 중이면 끝날 때까지 기다린다
@@ -220,6 +254,46 @@ app.get("/timetable", async c => {
   const teacher = c.req.query("teacher");
   const classes = teacher === undefined ? timetable.classes : timetable.classes.filter(k => k.teacherNos.includes(teacher));
   return c.json({ fetchedAt: timetable.fetchedAt, classes: classes.map(publicClass) });
+});
+
+app.post("/logout", c => {
+  sessions.delete(getCookie(c, SESSION_COOKIE));
+  deleteCookie(c, SESSION_COOKIE, { path: "/api" });
+  return c.json({});
+});
+
+const sessionTeacher = c => {
+  const token = getCookie(c, SESSION_COOKIE);
+  const session = sessions.get(token);
+  if (session && session.until > Date.now()) return session.teacherNo;
+  sessions.delete(token);
+  return undefined;
+};
+
+// 담당 강사만 자기 반의 회차 주제를 고친다. 빈 주제는 지운다
+app.post("/topics", bodyLimit({ maxSize: MAX_TOPIC_BODY_BYTES, onError: tooLarge }), async c => {
+  const teacher = sessionTeacher(c);
+  if (!teacher) return c.json({ error: "다시 로그인하세요." }, HTTP.UNAUTHORIZED);
+  const { lesson, date, topic } = (await c.req.json().catch(() => null)) ?? {};
+  const text = typeof topic === "string" ? topic.trim() : null;
+  if (typeof date !== "string" || !ISO_DATE.test(date) || text === null || text.length > MAX_TOPIC_LENGTH) {
+    return c.json({ error: `주제는 ${MAX_TOPIC_LENGTH}자까지 적을 수 있습니다.` }, HTTP.BAD_REQUEST);
+  }
+  if (!timetable?.classes.some(k => k.id === lesson && k.teacherNos.includes(teacher))) return c.json({ error: "담당하는 수업만 고칠 수 있습니다." }, HTTP.FORBIDDEN);
+
+  const before = topics;
+  const byDate = { ...topics[lesson] };
+  if (text) byDate[date] = text;
+  else delete byDate[date];
+  topics = { ...topics, [lesson]: byDate };
+  try {
+    await saveTopics();
+  } catch (e) {
+    console.error(new Date().toISOString(), "주제 파일 저장 실패:", e.code);
+    topics = before;
+    return c.json({ error: "주제를 저장하지 못했습니다." }, HTTP.SERVER_ERROR);
+  }
+  return c.json({ topic: text });
 });
 
 app.notFound(c => c.json({ error: "없는 주소입니다." }, HTTP.NOT_FOUND));

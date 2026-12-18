@@ -1,3 +1,4 @@
+import { api } from "../api.js";
 import { DASH_ROLES, ROLE_NAME, signOut } from "../data.js";
 import { accessiblePages } from "../routes.js";
 import { PageName } from "../pageName.js";
@@ -16,6 +17,7 @@ export function Header({ page }) {
     setModal(null);
     signOut(db);
     refresh();
+    api("logout", {}).catch(() => {});
   };
   return (
     <header><div className="wrap">

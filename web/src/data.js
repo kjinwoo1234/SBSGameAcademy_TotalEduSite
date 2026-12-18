@@ -1,6 +1,7 @@
 export const ROLE_NAME = { student: "학생", teacher: "강사", mentor: "멘토", branch: "지점 관리자", hq: "본사" };
 export const ATT_MARK = { 출석: "O", 지각: "L", 조퇴: "E", 공결: "R", 결석: "X" };
 export const ATT_OPTS = ["출석", "지각", "조퇴", "공결", "결석"];
+export const MAX_TOPIC_LENGTH = 100;
 
 export const MIN_PER_HOUR = 60, SEC_PER_MIN = 60, HOURS_PER_DAY = 24, PERCENT = 100;
 export const pad2 = n => String(n).padStart(2, "0");
@@ -16,8 +17,8 @@ export const fromIso = s => { const [y, m, d] = s.split("-").map(Number); return
 export const daysLabel = (dates, time) => [...new Set(dates.map(s => fromIso(s).getDay()))].sort((a, b) => mondayFirst(a) - mondayFirst(b)).map(w => WEEK[w]).join("·") + (time ? " " + time : "");
 export const isoDateLabel = isoDate => { const [, m, d] = isoDate.split("-"); return `${m}/${d}`; };
 
-function makeClass({ name, teacher, days, dates }) {
-  const sessions = dates.map((d, i) => ({ no: i + 1, date: dateLabel(d), topic: "", status: "예정", rec: "예정", att: {} }));
+function makeClass({ name, teacher, days, dates, topics = {} }) {
+  const sessions = dates.map((d, i) => ({ no: i + 1, date: dateLabel(d), iso: toIso(d), topic: topics[toIso(d)] ?? "", status: "예정", rec: "예정", att: {} }));
   return { id: "c" + crypto.randomUUID(), name, teacher, days, total: dates.length, students: [], sessions, assignments: [], questions: [], notices: [] };
 }
 export const emptyDb = () => ({ user: null, accounts: [], classes: [], classRequests: [], requests: [], attendance: [] });
@@ -90,7 +91,7 @@ export function importLessons(db, lessons, teacherNo) {
     if (!course) {
       const book = db.attendance.find(b => b.id === lesson.id);
       const dates = book ? book.dates : lesson.sessions.map(s => s.date);
-      course = { ...makeClass({ name: lesson.subject, teacher: lesson.teacher, days: lesson.days, dates: dates.map(fromIso) }), lessonId: lesson.id, teacherNos: [] };
+      course = { ...makeClass({ name: lesson.subject, teacher: lesson.teacher, days: lesson.days, dates: dates.map(fromIso), topics: lesson.topics }), lessonId: lesson.id, teacherNos: [] };
       if (book) fillAttendance(course, book);
       db.classes.push(course);
     }

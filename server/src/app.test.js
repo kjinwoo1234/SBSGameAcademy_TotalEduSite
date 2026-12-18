@@ -2,8 +2,8 @@ import { test, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtemp, writeFile, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { app, resetLoginFails, loadTimetable, timetableSyncDone } from "./app.js";
+import { dirname, join } from "node:path";
+import { app, resetLoginFails, loadTimetable, loadTopics, timetableSyncDone } from "./app.js";
 
 const post = body => app.request("/api/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 
@@ -27,6 +27,7 @@ let calls;
 let scheduleReply;
 let attendanceReply;
 let timetableFile;
+let topicsFile;
 const BOOK = {
   dates: ["2026-12-15", "2026-12-17", "2026-12-18"],
   list: [
@@ -44,6 +45,11 @@ const intranetReplies = reply => {
   };
 };
 const timetable = () => app.request("/api/timetable");
+const sessionCookie = res => res.headers.get("set-cookie")?.split(";")[0];
+const saveTopic = (body, cookie) => app.request("/api/topics", {
+  method: "POST", headers: { "Content-Type": "application/json", ...(cookie ? { Cookie: cookie } : {}) }, body: JSON.stringify(body),
+});
+const topicsOf = async id => (await (await timetable()).json()).classes.find(k => k.id === id).topics;
 const loginAndSync = async () => {
   const res = await post({ id: "stu1", pw: "right" });
   await timetableSyncDone();
@@ -60,6 +66,8 @@ beforeEach(async () => {
   resetLoginFails();
   timetableFile = join(await mkdtemp(join(tmpdir(), "timetable-")), "data", "timetable.json");
   await loadTimetable(timetableFile);
+  topicsFile = join(dirname(timetableFile), "topics.json");
+  await loadTopics(topicsFile);
   intranetReplies(({ userPw }) => userPw === "right"
     ? Response.json({ errorCode: { code: "LOGIN_SUCCESS" }, data: { user: { accessToken: "tok", ...TEACHER } } })
     : Response.json({ errorCode: { code: "PASSWORD_MISMATCH", message: "비밀번호가 틀렸습니다." } }, { status: 400 }));
@@ -98,7 +106,7 @@ test("로그인한 계정의 토큰으로 날짜별 시간표를 받아 반마�
   const { fetchedAt, classes } = await res.json();
   assert.ok(Date.parse(fetchedAt));
   assert.deepEqual(classes, [{
-    id: 1, subject: "게임그래픽(3H)", classroom: "A", teacher: "강사1", startDate: "2026-12-15", endDate: "2027-01-08", days: "화목/화목금",
+    id: 1, subject: "게임그래픽(3H)", classroom: "A", teacher: "강사1", startDate: "2026-12-15", endDate: "2027-01-08", days: "화목/화목금", topics: {},
     sessions: [
       { date: "2027-01-05", startTime: "16:00", endTime: "18:00" },
       { date: "2027-01-07", startTime: "15:00", endTime: "18:00" },
@@ -204,6 +212,69 @@ test("시간표 권한이 없는 계정이면 저장본을 바꾸지 않고 로�
   assert.equal(res.status, 200);
   assert.equal((await timetable()).status, 503);
   assert.equal(calls.at(-1).url, "https://intranet.test/api/auth/logout");
+});
+
+test("강사가 로그인하면 세션 쿠키를 주고, 그 쿠키로 담당 반 회차 주제를 저장하면 시간표의 반에 날짜별로 나온다", async () => {
+  const res = await loginAndSync();
+  assert.match(res.headers.get("set-cookie"), /HttpOnly/i);
+  const save = await saveTopic({ lesson: 1, date: "2027-01-05", topic: " 오리엔테이션 " }, sessionCookie(res));
+  assert.equal(save.status, 200);
+  assert.deepEqual(await save.json(), { topic: "오리엔테이션" });
+  assert.deepEqual(await topicsOf(1), { "2027-01-05": "오리엔테이션" });
+});
+
+test("쿠키가 없거나 모르는 쿠키면 401, 담당이 아닌 반이면 403이고 주제는 남지 않는다", async () => {
+  const THIRD = { ...DAY, class_time_no: 3, lecture_date: "2027-01-07", instructor_no: 3003 };
+  scheduleReply = () => Response.json({ errorCode: { code: "OK" }, data: { list: [...DAYS, THIRD] } });
+  const cookie = sessionCookie(await loginAndSync());
+  assert.equal((await saveTopic({ lesson: 1, date: "2027-01-05", topic: "가" })).status, 401);
+  assert.equal((await saveTopic({ lesson: 1, date: "2027-01-05", topic: "가" }, "session=nope")).status, 401);
+  assert.equal((await saveTopic({ lesson: 3, date: "2027-01-07", topic: "가" }, cookie)).status, 403);
+  assert.equal((await saveTopic({ lesson: 99, date: "2027-01-07", topic: "가" }, cookie)).status, 403);
+  assert.deepEqual(await topicsOf(1), {});
+  assert.deepEqual(await topicsOf(3), {});
+});
+
+test("날짜가 YYYY-MM-DD가 아니거나 주제가 100자를 넘거나 글이 아니면 400", async () => {
+  const cookie = sessionCookie(await loginAndSync());
+  assert.equal((await saveTopic({ lesson: 1, date: "1/5", topic: "가" }, cookie)).status, 400);
+  assert.equal((await saveTopic({ lesson: 1, date: "2027-01-05", topic: "가".repeat(101) }, cookie)).status, 400);
+  assert.equal((await saveTopic({ lesson: 1, date: "2027-01-05", topic: 3 }, cookie)).status, 400);
+  assert.equal((await saveTopic({ lesson: 1, date: "2027-01-05", topic: "가".repeat(100) }, cookie)).status, 200);
+});
+
+test("빈 주제를 저장하면 그 회차 주제를 지운다", async () => {
+  const cookie = sessionCookie(await loginAndSync());
+  await saveTopic({ lesson: 1, date: "2027-01-05", topic: "가" }, cookie);
+  await saveTopic({ lesson: 1, date: "2027-01-07", topic: "나" }, cookie);
+  assert.equal((await saveTopic({ lesson: 1, date: "2027-01-05", topic: "  " }, cookie)).status, 200);
+  assert.deepEqual(await topicsOf(1), { "2027-01-07": "나" });
+});
+
+test("저장한 주제는 파일에 남아 서버를 다시 켜도 나온다", async () => {
+  const cookie = sessionCookie(await loginAndSync());
+  await saveTopic({ lesson: 1, date: "2027-01-05", topic: "가" }, cookie);
+  assert.deepEqual(JSON.parse(await readFile(topicsFile, "utf8")), { 1: { "2027-01-05": "가" } });
+  await loadTopics(topicsFile);
+  assert.deepEqual(await topicsOf(1), { "2027-01-05": "가" });
+});
+
+test("로그아웃하거나 12시간이 지나면 그 쿠키로는 저장할 수 없다", async t => {
+  const first = sessionCookie(await loginAndSync());
+  const out = await app.request("/api/logout", { method: "POST", headers: { Cookie: first } });
+  assert.equal(out.status, 200);
+  assert.equal((await saveTopic({ lesson: 1, date: "2027-01-05", topic: "가" }, first)).status, 401);
+
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
+  const second = sessionCookie(await loginAndSync());
+  t.mock.timers.tick(12 * 60 * 60 * 1000);
+  assert.equal((await saveTopic({ lesson: 1, date: "2027-01-05", topic: "가" }, second)).status, 401);
+});
+
+test("강사가 아니면 세션 쿠키를 주지 않는다", async () => {
+  intranetReplies(() => Response.json({ errorCode: { code: "LOGIN_SUCCESS" }, data: { user: { accessToken: "tok", ...STAFF } } }));
+  const res = await loginAndSync();
+  assert.equal(res.headers.get("set-cookie"), null);
 });
 
 test("인트라넷 로그인이 실패하면 인트라넷 메시지로 401", async () => {
