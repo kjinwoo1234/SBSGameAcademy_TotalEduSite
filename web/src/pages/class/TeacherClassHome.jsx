@@ -1,4 +1,4 @@
-import { findAccount, ATT_OPTS, timerText, nextSession, markAtt } from "../../data.js";
+import { ATT_OPTS, timerText, nextSession, markAtt } from "../../data.js";
 import { Empty, RecTag, Tag } from "../../ui.jsx";
 import { useData } from "../../state/data.jsx";
 import { useLive } from "../../state/live.jsx";
@@ -36,7 +36,7 @@ function LiveText({ running }) {
 }
 
 function AttendanceForm({ course, next }) {
-  const { db, refresh } = useData();
+  const { refresh } = useData();
   if (!course.students.length) return <div className="att-empty"><Empty>수강생이 없습니다.</Empty></div>;
   const mark = (name, state) => { markAtt(next, [name], state); refresh(); };
   const allPresent = () => { markAtt(next, course.students, "출석"); refresh(); };
@@ -44,11 +44,11 @@ function AttendanceForm({ course, next }) {
     <>
       <div className="row sp gap-t"><h3 className="flush">출석 체크</h3><button className="btn sm" onClick={allPresent}>전원 출석</button></div>
       <div className="scroll"><table><tbody>
-        <tr><th>학생</th><th>수강</th><th>상태</th></tr>
+        <tr><th>학생</th><th>상태</th></tr>
         {course.students.map(name => {
           const cur = next.att[name] || "결석";
           return (
-            <tr key={name}><td>{name}</td><td><Tag>{findAccount(db, name)?.where || ""}</Tag></td><td><div className="seg">
+            <tr key={name}><td>{name}</td><td><div className="seg">
               {ATT_OPTS.map(option => <button key={option} className={cur === option ? "on" : ""} aria-pressed={cur === option} onClick={() => mark(name, option)}>{option}</button>)}
             </div></td></tr>
           );

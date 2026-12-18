@@ -30,7 +30,6 @@ export const signIn = (db, { id, name, role, teacherNo, attendance }) => {
 export const markAtt = (session, names, state) => { for (const name of names) session.att[name] = state; };
 export const currentUser = db => db.accounts.find(a => a.id === db.user);
 export const findCourse = (db, id) => db.classes.find(course => course.id === id);
-export const findAccount = (db, name) => db.accounts.find(a => a.name === name);
 export const doneCount = course => course.sessions.filter(s => s.status === "완료").length;
 export const progressPct = course => doneCount(course) / course.total * PERCENT;
 export const nextSession = course => course.sessions.find(s => s.status !== "완료");

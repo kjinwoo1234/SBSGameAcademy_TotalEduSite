@@ -114,7 +114,13 @@ th { font-size:13px; color:var(--sub); font-weight:500; white-space:nowrap; }
 .hcol small { font-weight:400; font-size:11px; color:var(--sub); }
 .hcol.pend { outline:2px dashed var(--yel); outline-offset:1px; }
 table.att th, table.att td { text-align:center; }
-table.att th:nth-child(-n+2), table.att td:nth-child(-n+2) { text-align:left; }  /* 학생, 수강 */
+table.att th:first-child, table.att td:first-child { text-align:left; position:sticky; left:0; z-index:1; background:var(--card); }
+.att-wrap { --att-days:10; --att-name:120px; --att-streak:88px; container-type:inline-size; }
+.att-wrap table.att { width:max-content; min-width:100%; }
+table.att th:first-child { width:var(--att-name); }
+table.att th:last-child, table.att td:last-child { position:sticky; right:0; z-index:1; background:var(--card); }
+table.att th:last-child { width:var(--att-streak); }
+table.att .day { width:calc((100cqw - var(--att-name) - var(--att-streak)) / var(--att-days)); }
 table.att [data-col] { cursor:pointer; transition:background .12s; }
 table.att .hov { background:var(--okbg); }
 table.att th.hov { border-radius:10px 10px 0 0; }
@@ -136,7 +142,7 @@ table.att th.hov { border-radius:10px 10px 0 0; }
 .cday.on { background:var(--mint); color:var(--navy); font-weight:700; border-color:var(--mint); }
 .mbox.wide { width:min(560px,100%); max-height:90vh; overflow:auto; }
 .mk.pend { outline:2px dashed var(--yel); outline-offset:2px; }
-.mk { width:32px; height:32px; border-radius:7px; border:1px solid var(--line); background:var(--bg); font-weight:700; font-size:13px; display:inline-grid; place-items:center; }
+.mk { min-width:32px; height:32px; padding:0 8px; white-space:nowrap; border-radius:7px; border:1px solid var(--line); background:var(--bg); font-weight:700; font-size:13px; display:inline-grid; place-items:center; }
 .mk.O, .mk.L, .mk.E { background:var(--mint); color:var(--navy); border-color:var(--mint); }
 .mk.R { background:var(--blue); color:var(--navy); border-color:var(--blue); }
 .mk.X { background:var(--pink); color:var(--navy); border-color:var(--pink); }

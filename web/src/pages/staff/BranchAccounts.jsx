@@ -11,7 +11,7 @@ export function BranchAccounts() {
     const form = new FormData(e.target), name = form.get("name").trim(), role = form.get("role"), cid = form.get("cls");
     if (db.accounts.some(account => account.name === name)) { toast("같은 이름이 이미 있습니다"); return; }
     const id = role + (db.accounts.filter(account => account.role === role).length + 1);
-    db.accounts.push({ id, name, role, where: form.get("where") });
+    db.accounts.push({ id, name, role });
     if (role === "student" && cid) findCourse(db, cid).students.push(name);
     e.target.reset(); refresh(); toast(`${name} 계정을 만들었습니다. 아이디: ${id}`);
   };
@@ -22,7 +22,6 @@ export function BranchAccounts() {
         <form className="row" onSubmit={register}>
           <input name="name" placeholder="이름" aria-label="이름" required />
           <select name="role" aria-label="역할"><option value="student">학생</option><option value="teacher">강사</option><option value="mentor">멘토</option></select>
-          <select name="where" aria-label="수강 방식"><option>대면</option><option>원격</option></select>
           <select name="cls" aria-label="수강 반"><option value="">반 (학생만)</option>{db.classes.map(course => <option key={course.id} value={course.id}>{course.name}</option>)}</select>
           <button className="btn pri">등록</button>
         </form></div>
