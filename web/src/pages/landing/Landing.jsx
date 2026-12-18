@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api } from "../../api.js";
 import { isoDateLabel } from "../../data.js";
+import lessonCover from "../../assets/lesson-cover.webp";
 import { fetchedLabel, inLesson, nextSession, runsOn, sessionDay } from "../../timetable.js";
 import { Empty, Kpi, LessonStatus } from "../../ui.jsx";
 import { useModal } from "../../state/modal.jsx";
@@ -37,6 +38,7 @@ function LessonCard({ lesson, now }) {
         <LessonStatus lesson={lesson} now={now} />
         <span className="meta">{lesson.classroom}</span>
       </div>
+      <img className="cover" src={lessonCover} alt="" loading="lazy" />
       <div><h3>{lesson.subject}</h3><span className="meta">강사 {lesson.teacher || "미정"} · {lesson.days}</span></div>
       <div className="next">{next ? <><b>{liveNow ? "지금" : sessionDay(next, now)}</b> · {next.startTime}~{next.endTime}</> : "남은 수업이 없습니다."}</div>
       <span className="meta">{isoDateLabel(lesson.startDate)} ~ {isoDateLabel(lesson.endDate)}</span>

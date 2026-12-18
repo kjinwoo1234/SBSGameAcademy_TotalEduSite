@@ -68,6 +68,7 @@ nav.subtabs button { padding:10px 12px; font-size:14px; }
 .ccard { display:flex; flex-direction:column; gap:10px; }
 .ccard.on { border-color:var(--mint); box-shadow:0 0 0 2px var(--mint) inset; }
 .ccard h3 { margin:0; font-size:17px; }
+.ccard .cover { display:block; width:100%; aspect-ratio:16/9; object-fit:cover; border-radius:10px; background:var(--bg); }
 .ccard.link { cursor:pointer; transition:border-color .15s, transform .15s; }
 .ccard.link:hover, .ccard.link:focus-visible { border-color:var(--mint); transform:translateY(-2px); outline:none; }
 .ccard .next { background:var(--bg); border-radius:10px; padding:10px 12px; font-size:14px; }
