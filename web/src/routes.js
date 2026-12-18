@@ -9,10 +9,12 @@ import { HqHome } from "./pages/staff/HqHome.jsx";
 import { DASH_ROLES } from "./data.js";
 import { PageName } from "./pageName.js";
 
-const CLASS_PAGES = Object.fromEntries(CLASS_TABS.map(t => [t, ClassPage]));
+const classPages = tabs => Object.fromEntries(tabs.map(t => [t, ClassPage]));
+const CLASS_PAGES = classPages(CLASS_TABS);
+const CLASS_HOME_PAGES = classPages(CLASS_TABS.filter(t => t !== PageName.ATTENDANCE));
 export const ROUTES = {
-  student: { [PageName.HOME]: StudentDash, [PageName.CLASS_HOME]: ClassHome, ...CLASS_PAGES },
-  teacher: { [PageName.HOME]: TeacherDash, [PageName.CLASS_HOME]: ClassHome, ...CLASS_PAGES },
+  student: { [PageName.HOME]: StudentDash, [PageName.CLASS_HOME]: ClassHome, ...CLASS_HOME_PAGES },
+  teacher: { [PageName.HOME]: TeacherDash, [PageName.CLASS_HOME]: ClassHome, ...CLASS_HOME_PAGES },
   mentor: { [PageName.HOME]: MentorHome, ...CLASS_PAGES },
   branch: { [PageName.HOME]: BranchClasses, [PageName.ACCOUNTS]: BranchAccounts, ...CLASS_PAGES },
   hq: { [PageName.HOME]: HqHome },

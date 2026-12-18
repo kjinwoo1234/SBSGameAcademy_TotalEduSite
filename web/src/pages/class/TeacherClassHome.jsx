@@ -1,21 +1,10 @@
-import { ATT_OPTS, timerText, nextSession, markAtt, teachesCourse } from "../../data.js";
+import { ATT_OPTS, timerText, nextSession, markAtt } from "../../data.js";
 import { Empty, RecTag, Tag } from "../../ui.jsx";
-import { Attendance } from "./Attendance.jsx";
 import { useData } from "../../state/data.jsx";
 import { useLive } from "../../state/live.jsx";
 import { useModal } from "../../state/modal.jsx";
 
 export function TeacherClassHome({ course }) {
-  const { me } = useData();
-  return (
-    <>
-      <LiveCard course={course} />
-      <div className="card"><h3>출결</h3><Attendance course={course} canReq={teachesCourse(me, course)} /></div>
-    </>
-  );
-}
-
-function LiveCard({ course }) {
   const { recording, startClass, endClass, resumeRecording } = useLive();
   const { setModal } = useModal();
   const next = nextSession(course);

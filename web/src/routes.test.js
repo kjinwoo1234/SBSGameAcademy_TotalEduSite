@@ -16,8 +16,9 @@ describe("accessiblePages", () => {
 });
 
 describe("classSubPages", () => {
-  it("학생과 강사는 반 탭을 하위 메뉴로 본다", () => {
-    expect(classSubPages("student")).toEqual(["수업 홈", "커리큘럼", "공지", "과제", "질문", "녹화본", "출결"]);
+  it("학생과 강사는 반 탭을 하위 메뉴로 보고, 출결은 탭 대신 수업 홈에서 본다", () => {
+    expect(classSubPages("student")).toEqual(["수업 홈", "커리큘럼", "공지", "과제", "질문", "녹화본"]);
+    expect(classSubPages("teacher")).toEqual(["수업 홈", "커리큘럼", "공지", "과제", "질문", "녹화본"]);
   });
   it("지점과 멘토는 하위 메뉴가 없다", () => {
     expect(classSubPages("branch")).toEqual([]);
